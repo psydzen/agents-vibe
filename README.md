@@ -58,8 +58,8 @@ open "$HOME/Applications/Agents Vibe Usage.app"
 ```
 
 Control-click the desktop, choose **Edit Widgets**, search for **Agents Vibe Usage**,
-and add the medium or large widget. It shows the percentage used over five hours
-and seven days. The medium widget fits three accounts and the large fits eight.
+and choose a size. The small square shows three accounts with their five-hour and
+seven-day usage percentages. Medium adds provider names and large fits eight accounts.
 Additional accounts rotate through in five-minute pages. Click the widget to see
 the full list immediately.
 

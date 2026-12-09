@@ -32,6 +32,7 @@ struct Provider: TimelineProvider {
 struct UsageView: View {
     @Environment(\.widgetFamily) var family
     let entry: Entry
+    private var compact: Bool { family == .systemSmall }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 5) {
@@ -39,25 +40,26 @@ struct UsageView: View {
                 Label("Usage", systemImage: "gauge.with.dots.needle.67percent").font(.headline)
                 Spacer()
                 if let snapshot = entry.snapshot {
-                    Text(snapshot.collected, style: .relative)
+                    Text(snapshot.collected, style: compact ? .time : .relative)
                         .font(.caption2)
+                        .lineLimit(1)
                         .foregroundStyle(entry.date.timeIntervalSince(snapshot.collected) > 2 * Snapshot.interval
                                          ? Color.orange : Color.secondary)
                 }
             }
             if let snapshot = entry.snapshot, !snapshot.accounts.isEmpty {
-                let page = snapshot.page(at: entry.date, size: family == .systemMedium ? 3 : 8)
-                Grid(alignment: .leading, horizontalSpacing: 8, verticalSpacing: 4) {
+                let page = snapshot.page(at: entry.date, size: family == .systemLarge ? 8 : 3)
+                Grid(alignment: .leading, horizontalSpacing: compact ? 3 : 8, verticalSpacing: compact ? 7 : 4) {
                     GridRow {
-                        Text(page.count == 1 ? "Account" : "Accounts · \(page.index)/\(page.count)")
-                        Text("5h used")
-                        Text("7d used")
+                        Text(page.count == 1 ? "Account" : (compact ? "\(page.index)/\(page.count)" : "Accounts · \(page.index)/\(page.count)"))
+                        Text(compact ? "5h" : "5h used")
+                        Text(compact ? "7d" : "7d used")
                     }
                     .foregroundStyle(.secondary).font(.caption2)
                     ForEach(page.rows) { account in
                         GridRow {
                             HStack(spacing: 4) {
-                                Text(account.provider.capitalized).foregroundStyle(.secondary)
+                                if !compact { Text(account.provider.capitalized).foregroundStyle(.secondary) }
                                 Text(account.name).fontWeight(.medium)
                             }.frame(maxWidth: .infinity, alignment: .leading)
                             if account.usage == nil {
@@ -69,7 +71,7 @@ struct UsageView: View {
                         }
                     }
                 }
-                .font(.caption).monospacedDigit().lineLimit(1).privacySensitive()
+                .font(.caption).monospacedDigit().lineLimit(1).minimumScaleFactor(0.85).privacySensitive()
             } else {
                 Text(entry.snapshot == nil ? "Open Agents Vibe Usage to load accounts." : "Add an account with agents-vibe add.")
                     .font(.caption).foregroundStyle(.secondary)
@@ -86,6 +88,6 @@ struct UsageWidget: Widget {
         StaticConfiguration(kind: Snapshot.kind, provider: Provider()) { UsageView(entry: $0) }
             .configurationDisplayName("Agents Vibe Usage")
             .description("Five-hour and weekly usage across your Codex and Claude accounts.")
-            .supportedFamilies([.systemMedium, .systemLarge])
+            .supportedFamilies([.systemSmall, .systemMedium, .systemLarge])
     }
 }
