@@ -1,0 +1,91 @@
+import SwiftUI
+import WidgetKit
+
+struct Entry: TimelineEntry {
+    let date: Date
+    let snapshot: Snapshot?
+}
+
+struct Provider: TimelineProvider {
+    func placeholder(in context: Context) -> Entry {
+        let sample = Account(number: 1, provider: "codex", alias: "Personal", email: "",
+                             usage: .init(fiveHour: .init(pct: 24), sevenDay: .init(pct: 61)), usageStatus: "ok")
+        return Entry(date: .now, snapshot: Snapshot(collected: .now, accounts: [sample]))
+    }
+
+    func getSnapshot(in context: Context, completion: @escaping (Entry) -> Void) {
+        completion(context.isPreview ? placeholder(in: context) : Entry(date: .now, snapshot: Snapshot.read()))
+    }
+
+    func getTimeline(in context: Context, completion: @escaping (Timeline<Entry>) -> Void) {
+        let now = Date()
+        let snapshot = Snapshot.read()
+        let nextSlot = (floor(now.timeIntervalSince1970 / 300) + 1) * 300
+        var entries = [Entry(date: now, snapshot: snapshot)]
+        for offset in 0..<12 {
+            entries.append(Entry(date: Date(timeIntervalSince1970: nextSlot + Double(offset * 300)), snapshot: snapshot))
+        }
+        completion(Timeline(entries: entries, policy: .atEnd))
+    }
+}
+
+struct UsageView: View {
+    @Environment(\.widgetFamily) var family
+    let entry: Entry
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            HStack {
+                Label("Usage", systemImage: "gauge.with.dots.needle.67percent").font(.headline)
+                Spacer()
+                if let snapshot = entry.snapshot {
+                    Text(snapshot.collected, style: .relative)
+                        .font(.caption2)
+                        .foregroundStyle(entry.date.timeIntervalSince(snapshot.collected) > 2 * Snapshot.interval
+                                         ? Color.orange : Color.secondary)
+                }
+            }
+            if let snapshot = entry.snapshot, !snapshot.accounts.isEmpty {
+                let page = snapshot.page(at: entry.date, size: family == .systemMedium ? 3 : 8)
+                Grid(alignment: .leading, horizontalSpacing: 8, verticalSpacing: 4) {
+                    GridRow {
+                        Text(page.count == 1 ? "Account" : "Accounts · \(page.index)/\(page.count)")
+                        Text("5h used")
+                        Text("7d used")
+                    }
+                    .foregroundStyle(.secondary).font(.caption2)
+                    ForEach(page.rows) { account in
+                        GridRow {
+                            HStack(spacing: 4) {
+                                Text(account.provider.capitalized).foregroundStyle(.secondary)
+                                Text(account.name).fontWeight(.medium)
+                            }.frame(maxWidth: .infinity, alignment: .leading)
+                            if account.usage == nil {
+                                Text(account.status).foregroundStyle(.secondary).gridCellColumns(2)
+                            } else {
+                                Text(percent(account.usage?.fiveHour))
+                                Text(percent(account.usage?.sevenDay))
+                            }
+                        }
+                    }
+                }
+                .font(.caption).monospacedDigit().lineLimit(1).privacySensitive()
+            } else {
+                Text(entry.snapshot == nil ? "Open Agents Vibe Usage to load accounts." : "Add an account with agents-vibe add.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            Spacer(minLength: 0)
+        }
+        .containerBackground(.fill.tertiary, for: .widget)
+    }
+}
+
+@main
+struct UsageWidget: Widget {
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: Snapshot.kind, provider: Provider()) { UsageView(entry: $0) }
+            .configurationDisplayName("Agents Vibe Usage")
+            .description("Five-hour and weekly usage across your Codex and Claude accounts.")
+            .supportedFamilies([.systemMedium, .systemLarge])
+    }
+}

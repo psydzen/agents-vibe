@@ -44,6 +44,33 @@ Add accounts, switch logins, and inspect limits without leaving the terminal.
 
 [Account and CLI guide](docs/usage.md) · [Live monitor screenshot](docs/usage.md#dashboard-tui)
 
+## macOS desktop widget
+
+On macOS 14 or later, build the widget with the Xcode Command Line Tools.
+The companion app runs `~/Hustle/agents/bin/agents-vibe list --json --fetch-all` at launch
+and every 15 minutes while it is open. Install the CLI at that path first.
+
+```sh
+macos/widget/build.sh
+mkdir -p ~/Applications
+ditto "target/macos-widget/Agents Vibe Usage.app" "$HOME/Applications/Agents Vibe Usage.app"
+open "$HOME/Applications/Agents Vibe Usage.app"
+```
+
+Control-click the desktop, choose **Edit Widgets**, search for **Agents Vibe Usage**,
+and add the medium or large widget. It shows the percentage used over five hours
+and seven days. The medium widget fits three accounts and the large fits eight.
+Additional accounts rotate through in five-minute pages. Click the widget to see
+the full list immediately.
+
+You can close the app window. Quitting the app stops collection and the widget keeps
+the last successful snapshot with its age. To resume automatically after signing in,
+add **Agents Vibe Usage** to **System Settings → General → Login Items**.
+The widget extension has read-only access to the snapshot in
+`~/Library/Application Support/Agents Vibe Widget/usage.json`.
+The build uses a local ad-hoc signature by default. To use your own signing identity,
+set `CODE_SIGN_IDENTITY` when running the build script.
+
 ## Install
 
 From a local checkout, run `cargo install --path . --locked` to install the code on the current branch.
