@@ -1,6 +1,6 @@
 mod support;
 
-use ccsw::fsutil::read_json;
+use agents_vibe::fsutil::read_json;
 use support::Cli;
 
 fn mixed() -> Cli {
@@ -23,7 +23,7 @@ fn runs_the_selected_provider_and_forwards_arguments_without_daemon_flags() {
     let result = cli.run(&["run", "2", "--", "--resume", "conversation-id"]);
     assert_eq!(result.status, 0, "{}", result.stderr);
     assert_eq!(cli.claude_calls(), ["--resume conversation-id"]);
-    let profile = cli.ccsw_home.join("sessions/2-session_example.com");
+    let profile = cli.agents_vibe_home.join("sessions/2-session_example.com");
     assert_eq!(
         read_json(&profile.join(".credentials.json"))
             .unwrap()
@@ -139,9 +139,12 @@ fn child_receives_the_profile_and_scrubbed_auth_and_its_exit_code_is_preserved()
         String::from_utf8_lossy(&output.stderr)
     );
     let stdout = String::from_utf8(output.stdout).unwrap();
-    assert!(stdout.contains(
-        &format!("profile={}\n", cli.ccsw_home.join("sessions/2-session_example.com").display())
-    ));
+    assert!(stdout.contains(&format!(
+            "profile={}\n",
+            cli.agents_vibe_home
+                .join("sessions/2-session_example.com")
+                .display()
+        )));
     assert!(stdout.contains("key=unset\n"));
     assert!(stdout.contains("secure=unset\n"));
 }
@@ -160,7 +163,7 @@ fn a_missing_provider_binary_reports_the_selected_tool() {
         .unwrap();
     assert!(!output.status.success());
     assert!(String::from_utf8_lossy(&output.stderr).contains("'claude' was not found on PATH"));
-    assert!(!cli.ccsw_home.join("sessions").exists());
+    assert!(!cli.agents_vibe_home.join("sessions").exists());
 }
 
 #[test]
@@ -177,8 +180,8 @@ fn a_new_setup_token_cannot_reuse_a_running_old_generation() {
         0
     );
     assert_eq!(cli.run(&["env", "1"]).status, 0);
-    let profile = cli.ccsw_home.join("sessions/1-session_example.com");
-    ccsw::fsutil::write_json_private(
+    let profile = cli.agents_vibe_home.join("sessions/1-session_example.com");
+    agents_vibe::fsutil::write_json_private(
         &profile.join("sessions/owner.json"),
         &serde_json::json!({"pid": std::process::id()}),
     )
@@ -229,7 +232,7 @@ fn a_new_login_with_a_shorter_expiry_is_not_replaced_by_the_old_profile() {
     );
     assert_eq!(cli.run(&["add", "claude"]).status, 0);
     assert_eq!(cli.run(&["env", "1"]).status, 0);
-    let profile = cli.ccsw_home.join("sessions/1-session_example.com");
+    let profile = cli.agents_vibe_home.join("sessions/1-session_example.com");
     assert_eq!(
         read_json(&profile.join(".credentials.json"))
             .unwrap()
@@ -255,8 +258,8 @@ fn moving_an_existing_identity_with_add_checks_the_source_before_the_target() {
         "target@example.com",
     ]);
     assert_eq!(cli.run(&["env", "1"]).status, 0);
-    let profile = cli.ccsw_home.join("sessions/1-source_example.com");
-    ccsw::fsutil::write_json_private(
+    let profile = cli.agents_vibe_home.join("sessions/1-source_example.com");
+    agents_vibe::fsutil::write_json_private(
         &profile.join("sessions/owner.json"),
         &serde_json::json!({"pid": std::process::id()}),
     )
@@ -293,7 +296,7 @@ fn mutations_accept_quiet_slots_that_share_a_credential() {
     assert_eq!(cli.run(&["move", "1", "2"]).status, 0);
     let output = cli.run_with_stdin(&["purge"], "y\n");
     assert_eq!(output.status, 0, "{}", output.stderr);
-    assert!(!cli.ccsw_home.exists());
+    assert!(!cli.agents_vibe_home.exists());
 }
 
 #[test]
@@ -306,8 +309,8 @@ fn purge_refuses_a_running_profile_before_removing_any_store_data() {
         "session@example.com",
     ]);
     cli.run(&["env", "1"]);
-    let profile = cli.ccsw_home.join("sessions/1-session_example.com");
-    ccsw::fsutil::write_json_private(
+    let profile = cli.agents_vibe_home.join("sessions/1-session_example.com");
+    agents_vibe::fsutil::write_json_private(
         &profile.join("sessions/owner.json"),
         &serde_json::json!({"pid": std::process::id()}),
     )

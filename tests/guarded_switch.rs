@@ -1,15 +1,15 @@
 mod support;
 
-use ccsw::errors::CcswError;
-use ccsw::paths::Paths;
-use ccsw::provider::Provider;
-use ccsw::store::Store;
-use ccsw::switcher::{SilentUi, Switcher};
+use agents_vibe::errors::AgentsVibeError;
+use agents_vibe::paths::Paths;
+use agents_vibe::provider::Provider;
+use agents_vibe::store::Store;
+use agents_vibe::switcher::{SilentUi, Switcher};
 use support::Cli;
 
 fn switcher(cli: &Cli) -> Switcher {
     let paths = Paths::from_values(
-        Some(cli.ccsw_home.clone()),
+        Some(cli.agents_vibe_home.clone()),
         Some(cli.codex_home.clone()),
         Some(cli.claude_home.clone()),
         cli.root.path(),
@@ -32,7 +32,7 @@ fn a_guard_rejects_slot_reuse_without_changing_the_live_login() {
     let error = switcher
         .switch_guarded(1, Provider::Codex, &revision, true)
         .unwrap_err();
-    assert_eq!(error, CcswError::Conflict("state_changed"));
+    assert_eq!(error, AgentsVibeError::Conflict("state_changed"));
     assert_eq!(cli.live(), before);
 }
 
@@ -45,13 +45,13 @@ fn a_guard_requires_acknowledgment_and_rejects_disabled_targets() {
     let revision = switcher.switch_state().unwrap().revision;
     assert_eq!(
         switcher.switch_guarded(1, Provider::Codex, &revision, false),
-        Err(CcswError::Conflict("interruption_required"))
+        Err(AgentsVibeError::Conflict("interruption_required"))
     );
     assert_eq!(cli.run(&["disable", "1"]).status, 0);
     let revision = switcher.switch_state().unwrap().revision;
     assert_eq!(
         switcher.switch_guarded(1, Provider::Codex, &revision, true),
-        Err(CcswError::Conflict("account_disabled"))
+        Err(AgentsVibeError::Conflict("account_disabled"))
     );
     assert_eq!(cli.live(), cli.credential(2));
 }
@@ -66,7 +66,7 @@ fn a_guard_does_not_replace_an_unmanaged_login() {
     let before = cli.claude_credentials();
     assert_eq!(
         switcher.switch_guarded(1, Provider::Claude, &revision, false),
-        Err(CcswError::Conflict("unmanaged_login"))
+        Err(AgentsVibeError::Conflict("unmanaged_login"))
     );
     assert_eq!(cli.claude_credentials(), before);
 }
@@ -100,7 +100,7 @@ fn a_guard_rejects_credentials_from_another_account_kind() {
     .unwrap();
     assert_eq!(
         switcher.switch_guarded(1, Provider::Codex, &revision, true),
-        Err(CcswError::Conflict("credentials_unavailable"))
+        Err(AgentsVibeError::Conflict("credentials_unavailable"))
     );
     assert_eq!(cli.live(), cli.credential(2));
 }
@@ -112,13 +112,14 @@ fn a_guard_rejects_expired_claude_credentials() {
     cli.add_claude("bob@example.com", "bob", "Bob", "rt-b");
     let mut switcher = switcher(&cli);
     let revision = switcher.switch_state().unwrap().revision;
-    let mut file = ccsw::claude::credentials::SlotFile::from_value(&cli.credential(1)).unwrap();
+    let mut file =
+        agents_vibe::claude::credentials::SlotFile::from_value(&cli.credential(1)).unwrap();
     file.credential.0["claudeAiOauth"]["expiresAt"] = serde_json::json!(1);
     std::fs::write(cli.credential_path(1), file.to_value().to_string()).unwrap();
     let before = cli.claude_credentials();
     assert_eq!(
         switcher.switch_guarded(1, Provider::Claude, &revision, false),
-        Err(CcswError::Conflict("token_expired"))
+        Err(AgentsVibeError::Conflict("token_expired"))
     );
     assert_eq!(cli.claude_credentials(), before);
 }
@@ -130,7 +131,8 @@ fn dead_tokens_are_rejected_but_rotation_keeps_the_revision() {
     cli.add_claude("bob@example.com", "bob", "Bob", "rt-b");
     let mut switcher = switcher(&cli);
     let revision = switcher.switch_state().unwrap().revision;
-    let mut file = ccsw::claude::credentials::SlotFile::from_value(&cli.credential(1)).unwrap();
+    let mut file =
+        agents_vibe::claude::credentials::SlotFile::from_value(&cli.credential(1)).unwrap();
     let fingerprint = file.credential.fingerprint().unwrap();
     let cache = switcher.store.paths.usage_file();
     std::fs::create_dir_all(cache.parent().unwrap()).unwrap();
@@ -146,7 +148,7 @@ fn dead_tokens_are_rejected_but_rotation_keeps_the_revision() {
     assert_eq!(switcher.switch_state().unwrap().revision, revision);
     assert_eq!(
         switcher.switch_guarded(1, Provider::Claude, &revision, false),
-        Err(CcswError::Conflict("relogin_required"))
+        Err(AgentsVibeError::Conflict("relogin_required"))
     );
     file.credential.0["claudeAiOauth"]["refreshToken"] = serde_json::json!("rotated");
     std::fs::write(cli.credential_path(1), file.to_value().to_string()).unwrap();

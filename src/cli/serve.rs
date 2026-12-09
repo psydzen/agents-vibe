@@ -7,7 +7,7 @@ use crate::web::listener;
 
 #[derive(Parser)]
 #[command(
-    name = "ccsw serve",
+    name = "agents-vibe serve",
     no_binary_name = true,
     about = "Serve a paired remote account console."
 )]

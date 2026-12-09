@@ -193,7 +193,7 @@ fn switch_claude_keeps_sibling_keys() {
     );
     assert_eq!(cli.claude_config()["numStartups"], 7);
     let backup = support::read_json(
-        &cli.ccsw_home
+        &cli.agents_vibe_home
             .join("backups")
             .join("claude")
             .join(&cli.claude_backups()[0]),
@@ -212,7 +212,7 @@ fn bare_switch_needs_a_selector_when_both_providers_exist() {
     assert_eq!(run.status, 1);
     assert_eq!(
         run.stderr.trim(),
-        "Error: Both Codex and Claude accounts are managed — say which: ccsw switch codex | ccsw switch claude"
+        "Error: Both Codex and Claude accounts are managed — say which: agents-vibe switch codex | agents-vibe switch claude"
     );
     let run = cli.run(&["switch", "claude", "--json"]);
     assert_eq!(run.status, 0, "{}", run.stderr);
@@ -312,7 +312,11 @@ fn v1_roster_is_read_as_codex() {
         .unwrap()
         .remove("provider");
     roster.as_object_mut().unwrap().remove("activeByProvider");
-    std::fs::write(cli.ccsw_home.join("sequence.json"), roster.to_string()).unwrap();
+    std::fs::write(
+        cli.agents_vibe_home.join("sequence.json"),
+        roster.to_string(),
+    )
+    .unwrap();
     let run = cli.run(&["list"]);
     assert_eq!(run.status, 0, "{}", run.stderr);
     assert_eq!(run.lines()[0], "Accounts:");
@@ -387,11 +391,11 @@ fn claude_usage_rows_refresh_and_the_active_login_is_never_refreshed() {
     assert!(!agents.is_empty());
     for agent in &agents {
         assert!(
-            agent.starts_with("claude-cli/") && agent.contains(" (external, cli) ccsw/"),
+            agent.starts_with("claude-cli/") && agent.contains(" (external, cli) agents-vibe/"),
             "{agent}"
         );
     }
-    let cache = support::read_json(&cli.ccsw_home.join("cache").join("usage.json"));
+    let cache = support::read_json(&cli.agents_vibe_home.join("cache").join("usage.json"));
     fn first_reset_credits(value: &serde_json::Value) -> Option<u64> {
         match value {
             serde_json::Value::Object(map) => map
@@ -415,7 +419,7 @@ fn claude_usage_rows_refresh_and_the_active_login_is_never_refreshed() {
     );
     // The poll policy keeps the first pass's results for 180 s, so drop the usage cache to make
     // both rows due again.
-    std::fs::remove_file(cli.ccsw_home.join("cache").join("usage.json")).unwrap();
+    std::fs::remove_file(cli.agents_vibe_home.join("cache").join("usage.json")).unwrap();
     let run = cli.run(&["list", "--json"]);
     assert_eq!(run.status, 0, "{}", run.stderr);
     let payload = run.json();
@@ -537,7 +541,7 @@ fn auto_once_never_refreshes_or_targets_the_live_claude_login() {
     // The live Claude login expires within the 5-minute refresh buffer.
     let refresh = usage_mock::claude_live_refresh_token("two@example.com");
     let mut creds = claude_creds(&refresh, usage_mock::CLAUDE_HOT);
-    creds["claudeAiOauth"]["expiresAt"] = json!(ccsw::model::now_unix() * 1000 + 60_000);
+    creds["claudeAiOauth"]["expiresAt"] = json!(agents_vibe::model::now_unix() * 1000 + 60_000);
     cli.write_claude_live_with(&creds, &claude_config("two@example.com", "org-2", ""));
     let run = cli.run(&["add", "claude"]);
     assert_eq!(run.status, 0, "{}", run.stderr);
@@ -574,7 +578,7 @@ fn the_codex_credential_store_gate_applies_only_once_codex_is_in_use() {
     cli.add_claude("one@example.com", "org-1", "", "crt-1");
     let config = cli.codex_home.join("config.toml");
     std::fs::write(&config, "cli_auth_credentials_store = \"keyring\"\n").unwrap();
-    let gate = "ccsw requires file-based Codex credentials";
+    let gate = "agents-vibe requires file-based Codex credentials";
 
     // Claude only, no auth.json: every command runs.
     let run = cli.run(&["list"]);
@@ -607,7 +611,7 @@ fn the_codex_credential_store_gate_applies_only_once_codex_is_in_use() {
 fn auto_is_refused_on_a_codex_only_store_and_for_codex() {
     let mock = UsageMock::start();
     let cli = Cli::new().with_mock(&mock);
-    let notice = "Auto-switch covers Claude Code accounts only: Codex sessions do not pick up a switched account without a restart. Add a Claude Code account with 'ccsw add claude' first.";
+    let notice = "Auto-switch covers Claude Code accounts only: Codex sessions do not pick up a switched account without a restart. Add a Claude Code account with 'agents-vibe add claude' first.";
     cli.add_chatgpt("alice@example.com", "acct-alice", "rt-a");
 
     let run = cli.run(&["auto", "--once"]);
@@ -649,14 +653,17 @@ fn auto_on_a_fresh_store_explains_which_account_to_add() {
         assert!(run.stdout.is_empty(), "{}", run.stdout);
         assert_eq!(
             run.stderr.trim(),
-            format!("Error: {}", ccsw::autoswitch::CLAUDE_ONLY_NOTICE)
+            format!("Error: {}", agents_vibe::autoswitch::CLAUDE_ONLY_NOTICE)
         );
     }
 }
 
 #[test]
 fn auto_excludes_a_live_refresh_token_saved_under_another_identity() {
-    for expires in [ccsw::model::now_unix() * 1000 + 60_000, 4_102_444_800_000] {
+    for expires in [
+        agents_vibe::model::now_unix() * 1000 + 60_000,
+        4_102_444_800_000,
+    ] {
         let mock = UsageMock::start();
         let cli = Cli::new().with_mock(&mock);
         let refresh = usage_mock::claude_live_refresh_token("live@example.com");

@@ -1,3 +1,3 @@
 fn main() {
-    std::process::exit(ccsw::cli::run());
+    std::process::exit(agents_vibe::cli::run());
 }

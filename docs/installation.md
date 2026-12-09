@@ -2,12 +2,12 @@
 
 [Back to overview](../README.md)
 
-Install a release binary or build ccsw from source.
+Install a release binary or build agents-vibe from source.
 
 ## Install
 
-Download an archive from the [releases page](https://github.com/newbdez33/ccsw/releases),
-extract it, and put `ccsw` on your `PATH`.
+Download an archive from the [releases page](https://github.com/psydzen/agents-vibe/releases),
+extract it, and put `agents-vibe` on your `PATH`.
 
 | Platform | Target |
 | --- | --- |
@@ -22,7 +22,7 @@ Releases include `SHA256SUMS` for the archives. To install from source, use
 Rust 1.90 or newer:
 
 ```bash
-cargo install --git https://github.com/newbdez33/ccsw --locked
+cargo install --git https://github.com/psydzen/agents-vibe --locked
 ```
 
 For a local branch or an unreleased feature, [build that checkout](development.md#build-from-source).
@@ -34,31 +34,31 @@ Codex must keep its credentials in `auth.json` (the default). If your
 
 Claude Code's login is read from the macOS Keychain (service "Claude Code-credentials") or
 from `~/.claude/.credentials.json`, and the account identity from `~/.claude.json`;
-`CLAUDE_CONFIG_DIR` is honoured. Set `CCSW_KEYCHAIN=off` to use the file backend only.
+`CLAUDE_CONFIG_DIR` is honoured. Set `AGENTS_VIBE_KEYCHAIN=off` to use the file backend only.
 
 ## Upgrade
 
-`ccsw --version` prints the installed version; the [CHANGELOG](../CHANGELOG.md) lists what
-each release changed. Upgrading never touches `~/.ccsw`: accounts, settings and the usage
-cache carry over. Stop a running dashboard, `ccsw watch`, `ccsw auto`, or
-`ccsw serve` before replacing the binary.
+`agents-vibe --version` prints the installed version; the [CHANGELOG](../CHANGELOG.md) lists what
+each release changed. Upgrading never touches `~/.agents-vibe`: accounts, settings and the usage
+cache carry over. Stop a running dashboard, `agents-vibe watch`, `agents-vibe auto`, or
+`agents-vibe serve` before replacing the binary.
 
-Release binary — fetch the current release and replace the `ccsw` already on your `PATH`
+Release binary — fetch the current release and replace the `agents-vibe` already on your `PATH`
 (`SHA256SUMS` next to the archives lists their checksums):
 
 ```bash
 VERSION=v0.9.5; TARGET=aarch64-apple-darwin   # or x86_64-apple-darwin, x86_64-unknown-linux-gnu, x86_64-unknown-linux-musl
-curl -fsSL "https://github.com/newbdez33/ccsw/releases/download/$VERSION/ccsw-$VERSION-$TARGET.tar.gz" | tar xz
-install "ccsw-$VERSION-$TARGET/ccsw" "$(command -v ccsw)"
+curl -fsSL "https://github.com/psydzen/agents-vibe/releases/download/$VERSION/agents-vibe-$VERSION-$TARGET.tar.gz" | tar xz
+install "agents-vibe-$VERSION-$TARGET/agents-vibe" "$(command -v agents-vibe)"
 ```
 
-On Windows, download `ccsw-v0.9.5-x86_64-pc-windows-msvc.zip` from the
-[releases page](https://github.com/newbdez33/ccsw/releases) and replace `ccsw.exe`.
+On Windows, download `agents-vibe-v0.9.5-x86_64-pc-windows-msvc.zip` from the
+[releases page](https://github.com/psydzen/agents-vibe/releases) and replace `agents-vibe.exe`.
 
 From source:
 
 ```bash
-cargo install --git https://github.com/newbdez33/ccsw --tag v0.9.5 --locked --force
+cargo install --git https://github.com/psydzen/agents-vibe --tag v0.9.5 --locked --force
 ```
 
-`ccsw upgrade` only prints these instructions; ccsw does not update itself.
+`agents-vibe upgrade` only prints these instructions; agents-vibe does not update itself.

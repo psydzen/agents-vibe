@@ -2,22 +2,22 @@
 
 [Back to development](development.md)
 
-Build ccsw tutorials from product UI excerpts, a HyperFrames timeline, and local
+Build agents-vibe tutorials from product UI excerpts, a HyperFrames timeline, and local
 Qwen narration. Keep the script, specification, and delivery record in this
 repository. Keep the editable media project and rendered files in a separate
 archive, identified by a checksum in the production record.
 
-The [Claude Code tutorial record](https://github.com/newbdez33/ccsw/blob/main/docs/specs/2026-11-03-ccsw-claude-tutorial.md) gives
+The [Claude Code tutorial record](https://github.com/psydzen/agents-vibe/blob/main/docs/specs/2026-11-03-agents-vibe-claude-tutorial.md) gives
 the versions, dimensions, timing, and archive location used on 2026-11-03.
-The commands below run from the extracted `ccsw-claude-tutorial/` directory.
+The commands below run from the extracted `agents-vibe-claude-tutorial/` directory.
 The repository alone does not contain the renderer or its media assets.
 
 ## Establish the product behavior
 
-Check the script against the selected ccsw revision and [CLI guide](usage.md).
-Record the ccsw and provider CLI versions before capturing UI.
+Check the script against the selected agents-vibe revision and [CLI guide](usage.md).
+Record the agents-vibe and provider CLI versions before capturing UI.
 
-For this lesson, terminal A runs Claude Code. Terminal B runs ccsw shell
+For this lesson, terminal A runs Claude Code. Terminal B runs agents-vibe shell
 commands. Save the first login, use `/login` inside Claude Code for the second
 account, complete browser authorization, return to the terminal success message,
 press Enter, and only then save the second login. Keep this distinction visible
@@ -30,7 +30,7 @@ ends with saving an existing Codex login; it does not teach new Codex sign-in.
 
 ## Prepare UI sources
 
-Export ccsw views from its Ratatui components with in-memory example data. The
+Export agents-vibe views from its Ratatui components with in-memory example data. The
 recorded project includes `assets/ui/fixtures.json`, so rendering does not need
 the original fixture generator or access to saved accounts.
 
@@ -108,16 +108,16 @@ The archive pins HyperFrames 0.8.226 in `package.json`.
 ```bash
 npm run dev
 npm run check
-npm run render -- --quality looks --fps 30 -o renders/ccsw-render.mp4
+npm run render -- --quality looks --fps 30 -o renders/agents-vibe-render.mp4
 ```
 
 Use the final narration WAV when producing the delivery file. This also keeps
 the video stream unchanged if an audio remux is needed:
 
 ```bash
-ffmpeg -i renders/ccsw-render.mp4 -i assets/audio/narration.wav \
+ffmpeg -i renders/agents-vibe-render.mp4 -i assets/audio/narration.wav \
   -map 0:v:0 -map 1:a:0 -c:v copy -c:a aac -ar 48000 -ac 2 \
-  -movflags +faststart -shortest renders/ccsw-claude-qwen-preview.mp4
+  -movflags +faststart -shortest renders/agents-vibe-claude-qwen-preview.mp4
 ```
 
 Back up an existing delivery file before replacing it. Keep the MP4, cover,
@@ -142,11 +142,11 @@ vertical video player.
 ```bash
 ffprobe -v error -show_entries \
   format=duration,size:stream=codec_name,codec_type,width,height,pix_fmt,r_frame_rate,sample_rate,channels,nb_frames \
-  -of json renders/ccsw-claude-qwen-preview.mp4
-ffmpeg -v error -i renders/ccsw-claude-qwen-preview.mp4 -f null -
-ffmpeg -hide_banner -i renders/ccsw-claude-qwen-preview.mp4 \
+  -of json renders/agents-vibe-claude-qwen-preview.mp4
+ffmpeg -v error -i renders/agents-vibe-claude-qwen-preview.mp4 -f null -
+ffmpeg -hide_banner -i renders/agents-vibe-claude-qwen-preview.mp4 \
   -af loudnorm=I=-16:TP=-1.5:LRA=11:print_format=json -f null -
-shasum -a 256 renders/ccsw-claude-qwen-preview.mp4
+shasum -a 256 renders/agents-vibe-claude-qwen-preview.mp4
 ```
 
 Check every narration segment fits its caption slot. Review checker warnings

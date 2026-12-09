@@ -8,15 +8,15 @@ use ratatui::backend::TestBackend;
 use ratatui::buffer::Buffer;
 use ratatui::style::{Color, Modifier};
 
-use ccsw::cli::tui::TuiStart;
-use ccsw::model::{NormalizedUsage, ScopedWindow, Spend, WindowUsage, format_iso};
-use ccsw::provider::Provider;
-use ccsw::store::AutoSwitchSettings;
-use ccsw::store::usage_store::{UsageEntry, UsageSentinel};
-use ccsw::tui::app::{Action, ActionResult, App, Command, Inbound, ScreenKind};
-use ccsw::tui::console::{self, PairingLink};
-use ccsw::tui::snapshot::{AccountSnapshot, AccountsSnapshot};
-use ccsw::tui::theme::{DARK, ThemeName};
+use agents_vibe::cli::tui::TuiStart;
+use agents_vibe::model::{NormalizedUsage, ScopedWindow, Spend, WindowUsage, format_iso};
+use agents_vibe::provider::Provider;
+use agents_vibe::store::AutoSwitchSettings;
+use agents_vibe::store::usage_store::{UsageEntry, UsageSentinel};
+use agents_vibe::tui::app::{Action, ActionResult, App, Command, Inbound, ScreenKind};
+use agents_vibe::tui::console::{self, PairingLink};
+use agents_vibe::tui::snapshot::{AccountSnapshot, AccountsSnapshot};
+use agents_vibe::tui::theme::{DARK, ThemeName};
 
 /// 2026-09-21T14:13:20Z.
 const NOW: f64 = 1_790_000_000.0;
@@ -296,7 +296,7 @@ fn entry(age: f64, usage: Option<NormalizedUsage>) -> UsageEntry {
 fn account(number: u32, email: &str, tag: &str, usage: UsageEntry) -> AccountSnapshot {
     AccountSnapshot {
         number,
-        provider: ccsw::provider::Provider::Codex,
+        provider: agents_vibe::provider::Provider::Codex,
         email: email.to_string(),
         tag: tag.to_string(),
         alias: None,
@@ -777,7 +777,7 @@ fn browser_login_starts_immediately_and_can_be_cancelled() {
             Inbound::ActionDone(ActionResult {
                 action: Action::AddNew,
                 ok: true,
-                lines: vec![ccsw::switcher::Line::plain("Login cancelled.")],
+                lines: vec![agents_vibe::switcher::Line::plain("Login cancelled.")],
                 switch: None,
                 followup: None,
             }),
@@ -1012,12 +1012,10 @@ fn auto_screen_badge_summary_candidates_log_and_threshold() {
     app.handle_key(key(KeyCode::Char('l')), NOW);
     let rows = screen_rows(&render(&mut app, 100, 30, NOW));
     let (title_y, _) = find_row(&rows, "Go live");
-    assert!(
-        rows[title_y + 2].contains("Go live? ccsw will switch your active Claude Code account")
-    );
+    assert!(rows[title_y + 2].contains("Go live? Switch your active Claude Code account"));
     assert!(
         rows.iter()
-            .any(|r| r.contains("(Same behavior as running `ccsw auto` in a terminal.)"))
+            .any(|r| r.contains("(Equivalent to `agents-vibe auto`.)"))
     );
     assert!(
         rows.iter()
@@ -1103,12 +1101,12 @@ fn light_theme_changes_the_palette() {
     let mut app = App::new(TuiStart::Dashboard, ThemeName::Light, 90.0, None);
     app.apply_snapshot(fixture(), 1, NOW);
     let buf = render(&mut app, 100, 30, NOW);
-    assert_eq!(buf[(0, 0)].bg, ccsw::tui::theme::LIGHT.bg);
+    assert_eq!(buf[(0, 0)].bg, agents_vibe::tui::theme::LIGHT.bg);
     let rows = screen_rows(&buf);
     let (y, header) = find_row(&rows, "john.doe@gmail.com");
     assert_eq!(
         fg(&buf, col(header, '●'), y),
-        ccsw::tui::theme::LIGHT.accent
+        agents_vibe::tui::theme::LIGHT.accent
     );
     let ctrl_t = KeyEvent::new(KeyCode::Char('t'), KeyModifiers::CONTROL);
     assert_eq!(
@@ -1231,7 +1229,7 @@ fn auto_view_without_a_claude_account_shows_the_notice_and_starts_no_engine() {
     assert!(rows.iter().any(|r| r.contains(" OFF ")), "{rows:?}");
     assert!(
         rows.iter().any(|r| r.contains(
-            "— no Claude Code account: auto-switch covers Claude Code only (ccsw add claude) —"
+            "— no Claude Code account: auto-switch covers Claude Code only (agents-vibe add claude) —"
         )),
         "{rows:?}"
     );

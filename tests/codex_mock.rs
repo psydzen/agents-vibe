@@ -1,5 +1,5 @@
 //! `codex::usage::fetch_usage` against an axum mock of the usage, reset credit
-//! list and token endpoints, reached through `CCSW_USAGE_URL` / `CCSW_TOKEN_URL`
+//! list and token endpoints, reached through `AGENTS_VIBE_USAGE_URL` / `AGENTS_VIBE_TOKEN_URL`
 //! overrides.
 //!
 //! The mock answers by the credential it is shown: the bearer token picks the
@@ -18,10 +18,10 @@ use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use serde_json::{Value, json};
 
-use ccsw::codex::auth::AuthJson;
-use ccsw::codex::oauth::RefreshError;
-use ccsw::codex::usage::{FetchError, FetchOutcome, build_client, fetch_usage};
-use ccsw::model::now_unix;
+use agents_vibe::codex::auth::AuthJson;
+use agents_vibe::codex::oauth::RefreshError;
+use agents_vibe::codex::usage::{FetchError, FetchOutcome, build_client, fetch_usage};
+use agents_vibe::model::now_unix;
 
 /// The endpoint overrides are process-wide, so scenarios run one at a time.
 static ENV: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
@@ -268,8 +268,8 @@ async fn run(auth: &AuthJson) -> (FetchOutcome, Arc<Mock>) {
     // SAFETY: the ENV mutex serializes every scenario, and no other thread in
     // this test binary reads or writes the environment concurrently.
     unsafe {
-        std::env::set_var("CCSW_USAGE_URL", format!("http://{addr}/usage"));
-        std::env::set_var("CCSW_TOKEN_URL", format!("http://{addr}/token"));
+        std::env::set_var("AGENTS_VIBE_USAGE_URL", format!("http://{addr}/usage"));
+        std::env::set_var("AGENTS_VIBE_TOKEN_URL", format!("http://{addr}/token"));
     }
     let client = build_client(None).unwrap();
     let outcome = fetch_usage(&client, auth).await;
@@ -319,13 +319,13 @@ async fn reset_credit_expiry_is_fetched_when_usage_only_has_the_count() {
         Some("2026-10-22T16:00:00Z")
     );
     assert_eq!(
-        ccsw::tui::data::reset_cards_text(
+        agents_vibe::tui::data::reset_cards_text(
             usage.reset_credits,
             usage
                 .reset_credits_end_at
                 .as_deref()
-                .and_then(ccsw::usage_math::parse_reset),
-            ccsw::usage_math::parse_reset("2026-10-12T16:00:00Z").unwrap(),
+                .and_then(agents_vibe::usage_math::parse_reset),
+            agents_vibe::usage_math::parse_reset("2026-10-12T16:00:00Z").unwrap(),
         )
         .as_deref(),
         Some("♥ 2 (in 10d)")

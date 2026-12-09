@@ -11,7 +11,7 @@ fn export_and_import_a_mixed_roster_through_the_binary() {
     let source = Cli::new();
     source.add_chatgpt("alice@example.com", "acct-alice", "rt-a");
     source.add_claude("one@example.com", "org-1", "Acme", "crt-1");
-    let path = source.root.path().join("backup.ccsw");
+    let path = source.root.path().join("backup.agents-vibe");
     let path_str = path.to_str().unwrap();
 
     let run = source.run(&["export", path_str]);
@@ -322,7 +322,7 @@ fn all_accounts_already_present_imports_nothing_but_still_retires() {
     let dir = cswap_store(cli.root.path(), &[(1, "one@example.com", "crt-1")]);
     assert_eq!(cli.run(&["import", "--from-cswap"]).status, 0);
     // Same identity again, no --force: the importer skips it — but every
-    // store account is now in ccsw, so the store can be retired.
+    // store account is now in agents-vibe, so the store can be retired.
     let run = cli.run(&["import", "--from-cswap", "--retire", "--json"]);
     assert_eq!(run.status, 0, "{}", run.stderr);
     let report = run.json();

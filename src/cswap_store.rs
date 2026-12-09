@@ -1,6 +1,6 @@
 //! Read a claude-swap store directly, as the shape of a cswap export, so
-//! `import --from-cswap` can reuse the bundle importer (ccsw-engine spec,
-//! "ccsw side"). Layout from claude-swap 0.25.0: `sequence.json` holds the
+//! `import --from-cswap` can reuse the bundle importer (agents-vibe-engine spec,
+//! "agents-vibe side"). Layout from claude-swap 0.25.0: `sequence.json` holds the
 //! roster; per-account credentials are a base64 `.enc` file
 //! (`credentials/.creds-{n}-{email}.enc`, the only backend off macOS) or,
 //! on macOS, a Keychain item (service `claude-swap`, account
@@ -15,7 +15,7 @@ use base64::Engine as _;
 use serde_json::{Map, Value, json};
 
 use crate::claude::keychain::{Keychain, SecurityCli};
-use crate::errors::{CcswError, Result};
+use crate::errors::{AgentsVibeError, Result};
 use crate::model::now_iso;
 use crate::paths::user_home;
 use crate::transfer::platform_name;
@@ -86,15 +86,16 @@ fn retired_sibling_exists(dir: &Path) -> bool {
 
 fn read_roster(dir: &Path) -> Result<Map<String, Value>> {
     let path = dir.join(ROSTER);
-    let text = fs::read_to_string(&path)
-        .map_err(|err| CcswError::transfer(format!("could not read {}: {err}", path.display())))?;
+    let text = fs::read_to_string(&path).map_err(|err| {
+        AgentsVibeError::transfer(format!("could not read {}: {err}", path.display()))
+    })?;
     match serde_json::from_str::<Value>(&text) {
         Ok(Value::Object(map)) => Ok(map),
-        Ok(_) => Err(CcswError::transfer(format!(
+        Ok(_) => Err(AgentsVibeError::transfer(format!(
             "{} is not a JSON object",
             path.display()
         ))),
-        Err(err) => Err(CcswError::transfer(format!(
+        Err(err) => Err(AgentsVibeError::transfer(format!(
             "{} is not valid JSON: {err}",
             path.display()
         ))),
@@ -132,7 +133,7 @@ pub struct StoreEnvelope {
 }
 
 /// Build the envelope. `use_keychain` is `paths.keychain_enabled` (macOS
-/// with `CCSW_KEYCHAIN` not off): the `.enc` file wins, the Keychain item
+/// with `AGENTS_VIBE_KEYCHAIN` not off): the `.enc` file wins, the Keychain item
 /// is read only when the file is absent or corrupt; off macOS only the
 /// file is read.
 pub fn envelope(
@@ -160,7 +161,7 @@ pub fn envelope(
             Ok(Some(value)) => value,
             Ok(None) => {
                 notices.push(format!(
-                    "Skipping Account-{slot} ({email}): no stored credentials — add it again with: ccsw add claude"
+                    "Skipping Account-{slot} ({email}): no stored credentials — add it again with: agents-vibe add claude"
                 ));
                 continue;
             }
@@ -279,12 +280,12 @@ pub fn retire(dir: &Path) -> Result<PathBuf> {
         .to_string();
     let mut name = dir
         .file_name()
-        .ok_or_else(|| CcswError::transfer("store path has no directory name"))?
+        .ok_or_else(|| AgentsVibeError::transfer("store path has no directory name"))?
         .to_os_string();
     name.push(format!("{RETIRED_MARK}{stamp}"));
     let target = dir.with_file_name(name);
     fs::rename(dir, &target).map_err(|err| {
-        CcswError::transfer(format!(
+        AgentsVibeError::transfer(format!(
             "could not retire {} → {}: {err}",
             dir.display(),
             target.display()

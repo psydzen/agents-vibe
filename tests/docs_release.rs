@@ -18,7 +18,7 @@ fn upgrade_commands_name_the_current_release() {
     for needle in [
         format!("VERSION={version}"),
         format!("--tag {version}"),
-        format!("ccsw-{version}-x86_64-pc-windows-msvc.zip"),
+        format!("agents-vibe-{version}-x86_64-pc-windows-msvc.zip"),
     ] {
         assert!(
             upgrade.contains(&needle),

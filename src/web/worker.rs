@@ -90,9 +90,9 @@ fn refresh(app: &Shared, switcher: &mut Switcher, manual: bool) {
 
 fn switch(app: &Shared, switcher: &mut Switcher, session: Session, request: SwitchRequest) {
     let result = if !app.auth.lock().expect("auth lock").valid(&session) {
-        Err(crate::errors::CcswError::Conflict("unauthorized"))
+        Err(crate::errors::AgentsVibeError::Conflict("unauthorized"))
     } else if app.config.read_only {
-        Err(crate::errors::CcswError::Conflict("read_only"))
+        Err(crate::errors::AgentsVibeError::Conflict("read_only"))
     } else {
         switcher.switch_guarded(
             request.slot,
@@ -129,9 +129,9 @@ fn switch(app: &Shared, switcher: &mut Switcher, session: Session, request: Swit
             Err(error) => {
                 let rejected = matches!(
                     error,
-                    crate::errors::CcswError::Conflict(_)
-                        | crate::errors::CcswError::Lock(_)
-                        | crate::errors::CcswError::Session(_)
+                    crate::errors::AgentsVibeError::Conflict(_)
+                        | crate::errors::AgentsVibeError::Lock(_)
+                        | crate::errors::AgentsVibeError::Session(_)
                 );
                 let partial = !rejected && before != after && after == Some(request.slot);
                 stored.operation.state = if partial { "partial" } else { "failed" };

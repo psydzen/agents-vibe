@@ -201,7 +201,7 @@ mod tests {
             .post(format!("{}/api/v1/refresh", link.origin))
             .header("Origin", &link.origin)
             .header("Cookie", &cookie)
-            .header("X-CCSW-CSRF", session["csrfToken"].as_str().unwrap())
+            .header("X-AGENTS-VIBE-CSRF", session["csrfToken"].as_str().unwrap())
             .send()
             .await
             .unwrap();

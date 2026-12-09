@@ -58,7 +58,7 @@ impl Config {
                     .take(96)
                     .collect()
             })
-            .unwrap_or_else(|| "ccsw host".to_string());
+            .unwrap_or_else(|| "agents-vibe host".to_string());
         Ok(Self {
             secure: origin.starts_with("https:"),
             origin,

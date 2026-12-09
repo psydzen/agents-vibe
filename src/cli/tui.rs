@@ -1,4 +1,4 @@
-//! `ccsw tui` / `ccsw watch` entry. (Task F)
+//! `agents-vibe tui` / `agents-vibe watch` entry. (Task F)
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TuiStart {

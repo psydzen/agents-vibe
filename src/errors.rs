@@ -7,7 +7,7 @@
 use thiserror::Error;
 
 #[derive(Debug, Error, Clone, PartialEq, Eq)]
-pub enum CcswError {
+pub enum AgentsVibeError {
     #[error("{0}")]
     Conflict(&'static str),
     #[error("{0}")]
@@ -30,7 +30,7 @@ pub enum CcswError {
     CredentialWrite(String),
 }
 
-impl CcswError {
+impl AgentsVibeError {
     /// The JSON `error.type` string.
     pub fn type_name(&self) -> &'static str {
         match self {
@@ -76,21 +76,21 @@ impl CcswError {
     }
 }
 
-pub type Result<T> = std::result::Result<T, CcswError>;
+pub type Result<T> = std::result::Result<T, AgentsVibeError>;
 
 #[cfg(test)]
 mod tests {
-    use super::CcswError;
+    use super::AgentsVibeError;
 
     #[test]
     fn type_names_match_the_json_contract() {
-        assert_eq!(CcswError::config("x").type_name(), "ConfigError");
+        assert_eq!(AgentsVibeError::config("x").type_name(), "ConfigError");
         assert_eq!(
-            CcswError::not_found("2").type_name(),
+            AgentsVibeError::not_found("2").type_name(),
             "AccountNotFoundError"
         );
         assert_eq!(
-            CcswError::not_found("dev").to_string(),
+            AgentsVibeError::not_found("dev").to_string(),
             "No account found with identifier: dev"
         );
     }

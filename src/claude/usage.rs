@@ -26,7 +26,7 @@ pub const RESETS_QUERY: &str = "cedar_ember=1";
 pub const FALLBACK_CLI_VERSION: &str = "2.1.296";
 
 /// The usage endpoint only lists limit resets for the Claude Code CLI surface,
-/// so the request identifies as the installed Claude Code, then as ccsw.
+/// so the request identifies as the installed Claude Code, then as agents-vibe.
 pub fn user_agent() -> String {
     user_agent_for(
         installed_cli_version()
@@ -37,7 +37,7 @@ pub fn user_agent() -> String {
 
 pub fn user_agent_for(cli_version: &str) -> String {
     format!(
-        "claude-cli/{cli_version} (external, cli) ccsw/{}",
+        "claude-cli/{cli_version} (external, cli) agents-vibe/{}",
         crate::VERSION
     )
 }
@@ -83,10 +83,14 @@ fn version_name(name: &OsStr) -> Option<String> {
     .then(|| name.to_string())
 }
 
-/// The usage endpoint, or the `CCSW_CLAUDE_USAGE_URL` override (tests), with
+/// The usage endpoint, or the `AGENTS_VIBE_CLAUDE_USAGE_URL` override (tests), with
 /// the limit-reset query added.
 pub fn usage_url() -> String {
-    usage_url_from(std::env::var("CCSW_CLAUDE_USAGE_URL").ok().as_deref())
+    usage_url_from(
+        std::env::var("AGENTS_VIBE_CLAUDE_USAGE_URL")
+            .ok()
+            .as_deref(),
+    )
 }
 
 fn usage_url_from(value: Option<&str>) -> String {
@@ -393,7 +397,10 @@ mod tests {
     fn user_agent_presents_as_claude_code() {
         assert_eq!(
             user_agent_for("2.1.294"),
-            format!("claude-cli/2.1.294 (external, cli) ccsw/{}", crate::VERSION)
+            format!(
+                "claude-cli/2.1.294 (external, cli) agents-vibe/{}",
+                crate::VERSION
+            )
         );
         assert!(user_agent().starts_with("claude-cli/"), "{}", user_agent());
         assert!(

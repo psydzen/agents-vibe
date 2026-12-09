@@ -13,7 +13,7 @@ use unicode_normalization::UnicodeNormalization;
 
 use super::credentials::{ClaudeCredential, CredentialKind, OauthAccount, SlotFile};
 use super::keychain::{Keychain, SecurityCli, account_name};
-use crate::errors::{CcswError, Result};
+use crate::errors::{AgentsVibeError, Result};
 use crate::fsutil::{FileLock, read_json, write_json_private};
 use crate::model::AccountRecord;
 use crate::provider::Provider;
@@ -47,14 +47,17 @@ pub fn keychain_service(config_dir: &str) -> String {
     )
 }
 
-fn failure(profile: &Path, detail: impl std::fmt::Display) -> CcswError {
-    CcswError::session(format!("{}: {detail}", profile.display()))
+fn failure(profile: &Path, detail: impl std::fmt::Display) -> AgentsVibeError {
+    AgentsVibeError::session(format!("{}: {detail}", profile.display()))
 }
 
 /// An unreadable record is not proof that its process has exited. Reused PIDs
 /// can cause a conservative refusal; they must never permit credential writes.
 pub fn is_quiescent(profile: &Path) -> bool {
-    for directory in [profile.join("sessions"), profile.join(".ccsw-launches")] {
+    for directory in [
+        profile.join("sessions"),
+        profile.join(".agents-vibe-launches"),
+    ] {
         let entries = match fs::read_dir(&directory) {
             Ok(entries) => entries,
             Err(err) if err.kind() == std::io::ErrorKind::NotFound => continue,
@@ -241,7 +244,7 @@ pub(crate) fn consume_lock(
 ) -> Result<FileLock> {
     let fingerprint = credential
         .fingerprint()
-        .ok_or_else(|| CcswError::session("The credential has no fingerprint."))?;
+        .ok_or_else(|| AgentsVibeError::session("The credential has no fingerprint."))?;
     let path = store
         .paths
         .credentials_dir()
@@ -269,7 +272,7 @@ pub(crate) fn mutation_locks(
         if seen.insert(file.credential.fingerprint()) {
             locks.push(
                 consume_lock(store, &file.credential, Duration::ZERO).map_err(|_| {
-                    CcswError::session(
+                    AgentsVibeError::session(
                         "A credential refresh is in progress; retry the account change.",
                     )
                 })?,
@@ -281,7 +284,7 @@ pub(crate) fn mutation_locks(
 
 fn stale_marker(profile: &Path) -> PathBuf {
     profile.parent().expect("profile parent").join(format!(
-        ".{}.ccsw-stale-credentials",
+        ".{}.agents-vibe-stale-credentials",
         profile.file_name().expect("profile name").to_string_lossy()
     ))
 }
@@ -341,7 +344,7 @@ impl Drop for LaunchReservation {
 
 fn mark_launch(profile: &Path) -> Result<LaunchReservation> {
     let marker = profile
-        .join(".ccsw-launches")
+        .join(".agents-vibe-launches")
         .join(format!("{}.json", std::process::id()));
     write_json_private(&marker, &json!({"pid": std::process::id()}))
         .map_err(|err| failure(profile, err))?;
@@ -360,7 +363,7 @@ pub(crate) fn prepare(
     // new fingerprint before taking the store lock; never POST under that lock.
     for _ in 0..3 {
         let snapshot = credentials::read(store, slot)?
-            .ok_or_else(|| CcswError::session("Stored credentials are missing."))?;
+            .ok_or_else(|| AgentsVibeError::session("Stored credentials are missing."))?;
         let snapshot = SlotFile::from_value(&snapshot)?;
         let _consume = consume_lock(store, &snapshot.credential, FileLock::DEFAULT_TIMEOUT)?;
         let _store = store.lock()?;
@@ -369,7 +372,7 @@ pub(crate) fn prepare(
                 current.provider == record.provider && current.identity() == record.identity()
             })
         {
-            return Err(CcswError::session(
+            return Err(AgentsVibeError::session(
                 "The account changed while preparing the profile; retry.",
             ));
         }
@@ -440,7 +443,7 @@ pub(crate) fn prepare(
             reservation,
         });
     }
-    Err(CcswError::session(
+    Err(AgentsVibeError::session(
         "Credentials changed repeatedly while preparing the session; retry.",
     ))
 }

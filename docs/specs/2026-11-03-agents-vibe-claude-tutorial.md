@@ -3,7 +3,7 @@
 [Production workflow](../video-production.md)
 
 Revision 5 teaches how to save multiple Claude Code logins, switch accounts,
-and read ccsw account fields. Codex appears only in the closing section.
+and read agents-vibe account fields. Codex appears only in the closing section.
 Xiaohongshu accepted the publication on 2026-11-03; the note manager showed
 **under review** at the last check. That result does not establish public
 availability or subsequent review status.
@@ -12,7 +12,7 @@ availability or subsequent review status.
 
 | Component | Recorded version |
 | --- | --- |
-| ccsw | v0.9.5, commit `dad3728` |
+| agents-vibe | v0.9.5, commit `dad3728` |
 | Claude Code terminal excerpts | 2.1.316 |
 | HyperFrames | 0.8.226 |
 | Voice runtime | Apple Silicon, Python 3.12, MLX Audio 0.5.2 |
@@ -47,7 +47,7 @@ understandable. The final duration is the delivered value above.
 | Palette | Background `#edf1ed`, ink `#1f2925`, accent `#aa4c2f` |
 | Main console | x 72, y 350, width 936, height 1080; background `#141414` |
 | Heading | x 80, y 168, width 920; Source Han Sans CN, 66 px |
-| ccsw UI | 32-column terminal, Geist Mono, 44 px |
+| agents-vibe UI | 32-column terminal, Geist Mono, 44 px |
 | Shell commands | 78–112 px |
 | Field focus | Outline `#d7a67f`, explanation inside the console |
 | Captions | 42 px, y 1540–1710 |
@@ -66,12 +66,12 @@ the heading while retaining the account-switch instruction.
 | Time in seconds | Scene | Required result |
 | --- | --- | --- |
 | 0.00–13.58 | Introduction | Show the account switch and its result |
-| 13.58–28.03 | Save the first account | Terminal A is signed in; terminal B runs `ccsw add claude` |
+| 13.58–28.03 | Save the first account | Terminal A is signed in; terminal B runs `agents-vibe add claude` |
 | 28.03–74.03 | Add the second account | Complete the browser and terminal login sequence, then save |
-| 74.03–93.03 | Switch accounts | Open ccsw, select Switch account, choose a row, press Enter; show `ccsw switch 1` |
+| 74.03–93.03 | Switch accounts | Open agents-vibe, select Switch account, choose a row, press Enter; show `agents-vibe switch 1` |
 | 93.03–123.18 | Main fields | Slot, organization, active account, used quota, resets, and model quota |
 | 123.18–148.45 | Optional fields | Pace, reset grants and expiry, and extra usage |
-| 148.45–163.62 | Closing | Brief `ccsw add codex` example and reference to the note |
+| 148.45–163.62 | Closing | Brief `agents-vibe add codex` example and reference to the note |
 
 The login sequence has these explicit transitions:
 
@@ -83,7 +83,7 @@ The login sequence has these explicit transitions:
 | 50.03 | Show the official browser completion page and explain returning to Claude Code |
 | 56.03 | Show `Login successful. Press Enter to continue…` for 6.4 seconds |
 | 62.43 | Press Enter and return to the native prompt |
-| 64.03 | Move to terminal B and save with `ccsw add claude` |
+| 64.03 | Move to terminal B and save with `agents-vibe add claude` |
 
 The final [timeline](../tutorials/2026-11-03-claude-code/timeline-data.json)
 preserves full cue timing, spoken text, and scene boundaries. The
@@ -92,10 +92,10 @@ caption text and millisecond timing.
 
 ## Product rules and source fidelity
 
-`/login` runs inside Claude Code. `ccsw add claude` runs in a shell after login
+`/login` runs inside Claude Code. `agents-vibe add claude` runs in a shell after login
 completes. The process repeats for each additional account, without first
 running `/logout`. The dashboard's Add new account entry is a Codex flow in
-the recorded ccsw version.
+the recorded agents-vibe version.
 
 Account percentages mean **used** quota. Claude's bracketed label is the
 organization or `personal`. `resets` is the quota reset countdown, a model row
@@ -105,7 +105,7 @@ uniform rate. The heart shows available resets and the earliest expiry;
 Claude Code session backed by macOS Keychain can take about 30 seconds to pick
 up a switched login. See the [CLI guide](../usage.md) for the full behavior.
 
-ccsw frames use its actual Ratatui components with example.com accounts.
+agents-vibe frames use its actual Ratatui components with example.com accounts.
 Claude Code excerpts came from an isolated CLI configuration with a dummy API
 key. The API billing label was omitted because the lesson concerns saved
 account logins; example identity labels sit outside the native UI.
@@ -142,7 +142,7 @@ These observations supersede the pre-publication status in the ZIP's
 | Account | Jacky Developer |
 | Title | Claude Code多帐号切换教程 |
 | Required topics | #AI替我说 #用AI讲知识 |
-| Other topics | #ClaudeCode #AI编程 #开发工具 #编程效率 #ccsw |
+| Other topics | #ClaudeCode #AI编程 #开发工具 #编程效率 #agents-vibe |
 | Content declaration | AI-generated content |
 | Visibility | Public; scheduling off |
 | Activity | AI替我说, associated by the selected topic |
@@ -157,21 +157,21 @@ body were posted. The pinned comment was not posted.
 ## Archive and recovery
 
 The original local delivery root is
-`~/Downloads/ccsw-xhs-claude-j6gj49hl/`. It contains:
+`~/Downloads/agents-vibe-xhs-claude-j6gj49hl/`. It contains:
 
 | Relative path | Contents |
 | --- | --- |
 | `animation/` | Working HyperFrames project, scripts, source records, and checks |
 | `animation/README.md`, `SPEC.md`, `STORYBOARD.md`, `REVIEW.md` | Original project instructions and pre-publication records, all under `animation/` |
-| `animation/renders/ccsw-claude-qwen-preview.mp4` | Published video |
+| `animation/renders/agents-vibe-claude-qwen-preview.mp4` | Published video |
 | `animation/renders/qwen-poster.png` | Uploaded cover source before platform crop |
-| `ccsw-claude-qwen-hyperframes.zip` | Editable project, licensed assets, audio, and rendered video |
+| `agents-vibe-claude-qwen-hyperframes.zip` | Editable project, licensed assets, audio, and rendered video |
 | `xiaohongshu-publication.json`, `xiaohongshu-published.jpg` | Publication receipt and screenshot |
 | `revisions/` | Earlier versions |
 | `tailscale-preview/serve.py` | Local preview server |
 
 The ZIP is 29,929,502 bytes and has 85 entries under
-`ccsw-claude-tutorial/`. It includes the assets required to rebuild the scenes,
+`agents-vibe-claude-tutorial/`. It includes the assets required to rebuild the scenes,
 so the original Rust fixture generator and raw CLI capture directory are not
 required. Qwen model weights and the local ASR service are separate
 prerequisites for regenerating voice and transcription checks.
@@ -179,9 +179,9 @@ prerequisites for regenerating voice and transcription checks.
 SHA-256 checksums of the delivered files:
 
 ```text
-b119991d6ec1e3decaf706f625f9b2d00040b59f9666afcd51d06ac63bb86a92  ccsw-claude-qwen-preview.mp4
+b119991d6ec1e3decaf706f625f9b2d00040b59f9666afcd51d06ac63bb86a92  agents-vibe-claude-qwen-preview.mp4
 d446c9c64c1bc37e5b25cd2db6e842e87846aa6a42f2fff25c174c071c411f11  qwen-poster.png
-ab9ec605b18787f88dde6fc84609f1164974b4454b6a085baab19ab68253f067  ccsw-claude-qwen-hyperframes.zip
+ab9ec605b18787f88dde6fc84609f1164974b4454b6a085baab19ab68253f067  agents-vibe-claude-qwen-hyperframes.zip
 ```
 
 The recorded preview used the host's Tailscale address on port 8799, with media

@@ -8,19 +8,19 @@ profile for each account.
 ## Launch and map accounts
 
 ```bash
-ccsw run 2                       # launch the provider that owns account 2
-ccsw run work -- --resume        # pass arguments to the selected CLI
-ccsw run 2 --require-session     # refuse a plain default-login launch
-ccsw map 2 ~/work/client         # use account 2 in this directory tree
-ccsw run claude                  # use this provider's nearest directory mapping
-ccsw unmap ~/work/client claude  # remove one provider's mapping
-ccsw unmap ~/work/client         # remove both providers' mappings
-eval "$(ccsw env 2)"             # pin this shell without starting the CLI
-eval "$(ccsw env claude --unset)" # unpin one provider
-eval "$(ccsw env --unset)"        # unpin both (--shell fish|pwsh also supported)
+agents-vibe run 2                       # launch the provider that owns account 2
+agents-vibe run work -- --resume        # pass arguments to the selected CLI
+agents-vibe run 2 --require-session     # refuse a plain default-login launch
+agents-vibe map 2 ~/work/client         # use account 2 in this directory tree
+agents-vibe run claude                  # use this provider's nearest directory mapping
+agents-vibe unmap ~/work/client claude  # remove one provider's mapping
+agents-vibe unmap ~/work/client         # remove both providers' mappings
+eval "$(agents-vibe env 2)"             # pin this shell without starting the CLI
+eval "$(agents-vibe env claude --unset)" # unpin one provider
+eval "$(agents-vibe env --unset)"        # unpin both (--shell fish|pwsh also supported)
 ```
 
-Each account has a persistent profile under `~/.ccsw/sessions/`. Codex uses
+Each account has a persistent profile under `~/.agents-vibe/sessions/`. Codex uses
 `CODEX_HOME`; Claude Code uses `CLAUDE_CONFIG_DIR` and a separate macOS Keychain
 item. An account number or alias selects its provider. A directory can map one
 account per provider; when both apply, pass `codex`, `claude`, or an account.
@@ -45,7 +45,7 @@ launches the CLI directly. `--require-session` refuses that fast path. Isolated
 Claude sessions require an OAuth login or setup token; managed API keys are not
 supported. Authentication override variables are removed for an isolated launch.
 
-Claude Code owns token refresh while its profile is running. ccsw reads rotated
+Claude Code owns token refresh while its profile is running. agents-vibe reads rotated
 profile credentials before later usage, refresh, switching, and launch commands;
 Windows also captures them after the child exits. A running profile cannot be
 switched into the default login, removed, or moved. Unreadable credentials or PID

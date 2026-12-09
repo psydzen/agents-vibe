@@ -7,11 +7,11 @@ use std::fs;
 use std::process::Command;
 use std::time::{Duration, Instant};
 
-use ccsw::cli::tui::TuiStart;
-use ccsw::paths::Paths;
-use ccsw::tui::app::{App, Inbound};
-use ccsw::tui::theme::ThemeName;
-use ccsw::tui::worker::Runtime;
+use agents_vibe::cli::tui::TuiStart;
+use agents_vibe::paths::Paths;
+use agents_vibe::tui::app::{App, Inbound};
+use agents_vibe::tui::theme::ThemeName;
+use agents_vibe::tui::worker::Runtime;
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use support::{Cli, chatgpt_auth_at};
 

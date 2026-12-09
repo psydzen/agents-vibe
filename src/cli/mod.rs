@@ -19,7 +19,7 @@ pub mod tui;
 use std::io::IsTerminal;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use crate::errors::{CcswError, Result};
+use crate::errors::{AgentsVibeError, Result};
 use crate::jsonout;
 use crate::logging;
 use crate::paths::Paths;
@@ -42,6 +42,12 @@ pub fn run_with(argv: Vec<String>) -> i32 {
     if let Some(first) = argv.first() {
         let rest = argv[1..].to_vec();
         match first.as_str() {
+            "roster" => {
+                if !rest.is_empty() {
+                    return usage_error("roster takes no arguments");
+                }
+                return list::roster_cmd().unwrap_or_else(|err| report_error(&err, false));
+            }
             "run" => return session::run_cmd(rest),
             "env" => return session::env_cmd(rest),
             "auto" => return auto::run(rest),
@@ -162,7 +168,7 @@ pub(crate) fn with_switcher(
 }
 
 /// `Error: <msg>` on stderr, or the JSON envelope on stdout; exit 1.
-pub(crate) fn report_error(err: &CcswError, json: bool) -> i32 {
+pub(crate) fn report_error(err: &AgentsVibeError, json: bool) -> i32 {
     if json {
         print!(
             "{}",

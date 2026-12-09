@@ -15,7 +15,7 @@ fn first_run_json_never_prompts() {
         json!({"schemaVersion": 2, "activeAccountNumber": null, "active": {"codex": null, "claude": null}, "accounts": []})
     );
     assert!(
-        !cli.ccsw_home.exists(),
+        !cli.agents_vibe_home.exists(),
         "a read-only command creates nothing"
     );
 }
@@ -34,9 +34,9 @@ fn first_run_human_offers_to_add_the_live_login() {
     let run = cli.run_with_stdin(&["list"], "n\n");
     assert_eq!(
         run.stdout,
-        "No accounts are managed yet.\nNo managed accounts found. Add current account (alice@example.com) to managed list? [Y/n] Setup cancelled. You can run 'ccsw add' later.\n"
+        "No accounts are managed yet.\nNo managed accounts found. Add current account (alice@example.com) to managed list? [Y/n] Setup cancelled. You can run 'agents-vibe add' later.\n"
     );
-    assert!(!cli.ccsw_home.join("sequence.json").exists());
+    assert!(!cli.agents_vibe_home.join("sequence.json").exists());
 
     let run = cli.run_with_stdin(&["ls"], "\n");
     assert_eq!(run.status, 0);
@@ -171,4 +171,22 @@ fn status_human_and_json() {
     cli.write_live(&api_key_auth("sk-unknown"));
     let run = cli.run(&["status"]);
     assert_eq!(run.stdout, "Status: API key (not managed)\n");
+}
+
+#[test]
+fn roster_returns_only_launchable_accounts_and_no_credentials() {
+    let cli = Cli::new();
+    cli.add_chatgpt("alice@example.com", "team-1", "fixture-a");
+    cli.add_chatgpt("bob@example.com", "team-2", "fixture-b");
+    cli.run(&["disable", "2"]);
+    let run = cli.run(&["roster"]);
+    assert_eq!(run.status, 0, "{}", run.stderr);
+    let rows = run.json();
+    assert_eq!(rows.as_array().unwrap().len(), 1);
+    let row = &rows[0];
+    assert_eq!(row["email"], "alice@example.com");
+    assert_eq!(row["number"], 1);
+    assert_eq!(row["accountId"], "team-1");
+    assert_eq!(row["provider"], "codex");
+    assert_eq!(row.as_object().unwrap().len(), 6);
 }

@@ -15,7 +15,7 @@ use serde_json::json;
 use crate::codex::app_server::{codex_supports_no_daemon, command_on_path, embedded_codex_argv};
 use crate::codex::auth::{AuthJson, AuthKind};
 use crate::collect::{self, RefreshStatus};
-use crate::errors::{CcswError, Result};
+use crate::errors::{AgentsVibeError, Result};
 use crate::fsutil;
 use crate::model::Roster;
 use crate::printer;
@@ -27,7 +27,7 @@ use crate::store::{MappingStore, Store, credentials, ensure_private_dir, resolve
 pub const SHARED_ITEMS: &[&str] = &["AGENTS.md", "prompts", "skills"];
 /// Items linked with `--share-history` (POSIX only).
 pub const HISTORY_ITEMS: &[&str] = &["sessions", "history.jsonl"];
-pub const MANIFEST_NAME: &str = ".ccsw-shared.json";
+pub const MANIFEST_NAME: &str = ".agents-vibe-shared.json";
 /// Environment variables that would override the selected account inside Codex.
 pub const SCRUBBED_ENV: &[&str] = &["OPENAI_API_KEY", "CODEX_API_KEY"];
 
@@ -86,7 +86,7 @@ impl HostEnv {
         };
         executable
             .as_deref()
-            .ok_or_else(|| CcswError::session(message))
+            .ok_or_else(|| AgentsVibeError::session(message))
     }
 
     fn preset(&self, provider: Provider) -> Option<&str> {
@@ -107,7 +107,7 @@ impl HostEnv {
 }
 
 /// The Codex home whose items are shared into profiles: `$CODEX_HOME`, unless
-/// that is itself a session profile (a shell pinned by `ccsw env`), in
+/// that is itself a session profile (a shell pinned by `agents-vibe env`), in
 /// which case the default home is the source.
 pub fn source_home(store: &Store) -> PathBuf {
     let home = &store.paths.codex_home;
@@ -203,8 +203,8 @@ pub fn resolve_run_target(
                 [] => Provider::Codex,
                 [provider] => *provider,
                 _ => {
-                    return Err(CcswError::session(
-                        "Choose a provider: ccsw run codex or ccsw run claude (or pass an account).",
+                    return Err(AgentsVibeError::session(
+                        "Choose a provider: agents-vibe run codex or agents-vibe run claude (or pass an account).",
                     ));
                 }
             }
@@ -233,7 +233,7 @@ impl RunTarget {
         match self {
             Self::Default { provider, .. } => Ok(*provider),
             Self::Slot(slot) => roster.record(*slot).map(|r| r.provider).ok_or_else(|| {
-                CcswError::AccountNotFound(format!("Account-{slot} does not exist"))
+                AgentsVibeError::AccountNotFound(format!("Account-{slot} does not exist"))
             }),
         }
     }
@@ -270,11 +270,11 @@ fn prepare_profile_inner(
     launch: bool,
 ) -> Result<Prepared> {
     if opts.share_history && cfg!(windows) {
-        return Err(CcswError::session(SHARE_HISTORY_WINDOWS));
+        return Err(AgentsVibeError::session(SHARE_HISTORY_WINDOWS));
     }
-    let record = roster
-        .record(slot)
-        .ok_or_else(|| CcswError::AccountNotFound(format!("Account-{slot} does not exist")))?;
+    let record = roster.record(slot).ok_or_else(|| {
+        AgentsVibeError::AccountNotFound(format!("Account-{slot} does not exist"))
+    })?;
     if record.provider == Provider::Claude {
         return crate::claude::session::prepare(
             store,
@@ -298,8 +298,8 @@ fn prepare_profile_inner(
         ))),
     }
     let stored = credentials::read(store, slot)?.ok_or_else(|| {
-        CcswError::session(format!(
-            "Account-{slot} has no stored credentials. Re-add with: ccsw add --slot {slot}"
+        AgentsVibeError::session(format!(
+            "Account-{slot} has no stored credentials. Re-add with: agents-vibe add --slot {slot}"
         ))
     })?;
     ensure_private_dir(&profile)?;
@@ -311,11 +311,11 @@ fn prepare_profile_inner(
         Ok(bytes) => {
             let dest = profile.join("config.toml");
             fsutil::atomic_write_private(&dest, &bytes)
-                .map_err(|err| fsutil::io_error(CcswError::Session, &dest, &err))?;
+                .map_err(|err| fsutil::io_error(AgentsVibeError::Session, &dest, &err))?;
         }
         Err(err) if err.kind() == io::ErrorKind::NotFound => {}
         Err(err) => {
-            return Err(fsutil::io_error(CcswError::Session, &config, &err));
+            return Err(fsutil::io_error(AgentsVibeError::Session, &config, &err));
         }
     }
     notices.extend(sync_sharing(&profile, &source, opts)?);
@@ -402,7 +402,7 @@ fn sync_sharing_items(
         })
         .collect();
     let session_err =
-        |path: &Path, err: &io::Error| fsutil::io_error(CcswError::Session, path, err);
+        |path: &Path, err: &io::Error| fsutil::io_error(AgentsVibeError::Session, path, err);
 
     for item in previous
         .iter()
@@ -571,12 +571,12 @@ pub fn plan_launch(
         store.paths.validate_credential_store()?;
     }
     if opts.share_history && cfg!(windows) {
-        return Err(CcswError::session(SHARE_HISTORY_WINDOWS));
+        return Err(AgentsVibeError::session(SHARE_HISTORY_WINDOWS));
     }
     let slot = match target {
         RunTarget::Default { notice, .. } => {
             if require_session {
-                return Err(CcswError::session(
+                return Err(AgentsVibeError::session(
                     "No mapped account for an isolated session; pass an account.",
                 ));
             }
@@ -593,7 +593,7 @@ pub fn plan_launch(
     };
     let record = roster.record(slot).expect("target was checked");
     if provider == Provider::Claude && record.is_api_key() {
-        return Err(CcswError::session(
+        return Err(AgentsVibeError::session(
             "Session mode requires an OAuth login or setup token.",
         ));
     }
@@ -602,13 +602,20 @@ pub fn plan_launch(
     match host.preset(provider) {
         None if collect::live_login_for(store, roster, provider).slot() == Some(slot) => {
             if require_session {
-                return Err(CcswError::session(
+                return Err(AgentsVibeError::session(
                     "This account is the active default login; --require-session refuses the plain launch. Select a different account for an isolated session.",
                 ));
             }
             notices.push(format!("Account-{slot} ({}) is already the active default login — launching {provider} directly.", record.email));
             let mut command = Command::new(executable);
             command.args(&tail);
+            // An explicitly chosen login takes precedence over inherited API tokens.
+            // Keep the Keychain namespace of the live Claude login we just matched.
+            for &name in auth_overrides(provider) {
+                if name != "CLAUDE_SECURESTORAGE_CONFIG_DIR" {
+                    command.env_remove(name);
+                }
+            }
             return Ok(Launch {
                 command,
                 notices,
@@ -660,14 +667,14 @@ pub fn exec_or_wait(store: &Store, mut launch: Launch) -> Result<i32> {
         let _ = store;
         let err = launch.command.exec();
         drop(launch.reservation.take());
-        Err(CcswError::session(format!(
+        Err(AgentsVibeError::session(format!(
             "could not launch the selected CLI: {err}"
         )))
     }
     #[cfg(not(unix))]
     {
         let status = launch.command.status().map_err(|err| {
-            CcswError::session(format!("could not launch the selected CLI: {err}"))
+            AgentsVibeError::session(format!("could not launch the selected CLI: {err}"))
         })?;
         drop(launch.reservation.take());
         if let Some((slot, profile)) = &launch.session
@@ -780,13 +787,12 @@ pub fn plan_env(
         opts,
     } = request;
     if unset {
-        let providers =
-            match account {
-                Some(text) => vec![Provider::parse_selector(text).ok_or_else(|| {
-                    CcswError::session("--unset accepts only a provider selector.")
-                })?],
-                None => Provider::ALL.to_vec(),
-            };
+        let providers = match account {
+            Some(text) => vec![Provider::parse_selector(text).ok_or_else(|| {
+                AgentsVibeError::session("--unset accepts only a provider selector.")
+            })?],
+            None => Provider::ALL.to_vec(),
+        };
         return Ok(EnvPlan::Lines {
             lines: providers
                 .into_iter()
@@ -798,15 +804,15 @@ pub fn plan_env(
     let slot = match resolve_run_target(store, roster, account, cwd)? {
         RunTarget::Slot(slot) => slot,
         RunTarget::Default { .. } => {
-            return Err(CcswError::session(format!(
-                "Nothing to prepare an environment for (no account given and no mapping for {}, or the mapped account no longer exists). Pass an account (ccsw env <NUM|EMAIL|ALIAS>), map this directory (ccsw map <NUM|EMAIL|ALIAS>), or clear a pinned profile with ccsw env --unset.",
+            return Err(AgentsVibeError::session(format!(
+                "Nothing to prepare an environment for (no account given and no mapping for {}, or the mapped account no longer exists). Pass an account (agents-vibe env <NUM|EMAIL|ALIAS>), map this directory (agents-vibe map <NUM|EMAIL|ALIAS>), or clear a pinned profile with agents-vibe env --unset.",
                 cwd.display()
             )));
         }
     };
-    let record = roster
-        .record(slot)
-        .ok_or_else(|| CcswError::AccountNotFound(format!("Account-{slot} does not exist")))?;
+    let record = roster.record(slot).ok_or_else(|| {
+        AgentsVibeError::AccountNotFound(format!("Account-{slot} does not exist"))
+    })?;
     let provider = record.provider;
     if provider == Provider::Codex {
         store.paths.validate_credential_store()?;
@@ -848,9 +854,9 @@ pub fn map(
         return Ok(list_mappings(&mappings, roster));
     };
     let slot = resolve_slot(roster, identifier)?;
-    let record = roster
-        .record(slot)
-        .ok_or_else(|| CcswError::AccountNotFound(format!("Account-{slot} does not exist")))?;
+    let record = roster.record(slot).ok_or_else(|| {
+        AgentsVibeError::AccountNotFound(format!("Account-{slot} does not exist"))
+    })?;
     let target = path.map_or_else(|| cwd.to_path_buf(), Path::to_path_buf);
     let mut lines = Vec::new();
     if !target.is_dir() {
@@ -881,7 +887,7 @@ fn list_mappings(mappings: &MappingStore, roster: &Roster) -> Vec<String> {
     if mappings.is_empty() {
         return vec![
             printer::dimmed("No directory mappings yet."),
-            printer::muted("Map one with: ccsw map <NUM|EMAIL> [PATH]"),
+            printer::muted("Map one with: agents-vibe map <NUM|EMAIL> [PATH]"),
         ];
     }
     let mut lines = vec![printer::bolded("Directory mappings:")];
@@ -942,18 +948,18 @@ mod tests {
 
     #[test]
     fn shell_lines_quote_the_directory() {
-        let dir = Path::new("/home/u/.ccsw/sessions/2-a_b.c");
+        let dir = Path::new("/home/u/.agents-vibe/sessions/2-a_b.c");
         assert_eq!(
             Shell::Sh.export_line(dir),
-            "export CODEX_HOME='/home/u/.ccsw/sessions/2-a_b.c'"
+            "export CODEX_HOME='/home/u/.agents-vibe/sessions/2-a_b.c'"
         );
         assert_eq!(
             Shell::Fish.export_line(dir),
-            "set -gx CODEX_HOME '/home/u/.ccsw/sessions/2-a_b.c'"
+            "set -gx CODEX_HOME '/home/u/.agents-vibe/sessions/2-a_b.c'"
         );
         assert_eq!(
             Shell::Pwsh.export_line(dir),
-            "$env:CODEX_HOME = '/home/u/.ccsw/sessions/2-a_b.c'"
+            "$env:CODEX_HOME = '/home/u/.agents-vibe/sessions/2-a_b.c'"
         );
         assert_eq!(Shell::Sh.unset_line("CODEX_HOME"), "unset CODEX_HOME");
         assert_eq!(Shell::Fish.unset_line("CODEX_HOME"), "set -e CODEX_HOME");

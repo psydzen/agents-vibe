@@ -1,4 +1,4 @@
-//! `ccsw run`, `env`, `map`, `unmap` — each parses its own arguments
+//! `agents-vibe run`, `env`, `map`, `unmap` — each parses its own arguments
 //! (contract §9). `argv` excludes the program name and the verb.
 
 use std::path::PathBuf;
@@ -13,21 +13,21 @@ use crate::session::{self, EnvPlan, EnvRequest, HostEnv, ShareOptions, Shell};
 use crate::store::{Store, roster};
 
 const RUN_EPILOG: &str = "Examples:
-  ccsw run 2
-  ccsw run user@example.com
-  ccsw run 2 --no-share
-  ccsw run 2 --share-history
-  ccsw run 2 -- --resume";
+  agents-vibe run 2
+  agents-vibe run user@example.com
+  agents-vibe run 2 --no-share
+  agents-vibe run 2 --share-history
+  agents-vibe run 2 -- --resume";
 
 #[derive(Debug, Parser)]
 #[command(
-    name = "ccsw run",
+    name = "agents-vibe run",
     about = "[EXPERIMENTAL] Launch the selected CLI as a stored account in this terminal only (the default login and other terminals are unaffected).",
     after_help = RUN_EPILOG,
     disable_version_flag = true
 )]
 struct RunArgs {
-    /// Account or provider to run (number, email, codex or claude). Omit to use the current directory's mapping (see `ccsw map`).
+    /// Account or provider to run (number, email, codex or claude). Omit to use the current directory's mapping (see `agents-vibe map`).
     account: Option<String>,
     /// Refuse the plain default-login fast path
     #[arg(long)]
@@ -47,8 +47,8 @@ struct RunArgs {
 
 #[derive(Debug, Parser)]
 #[command(
-    name = "ccsw env",
-    about = "Print shell lines that pin this shell to a stored account's session profile (eval \"$(ccsw env 2)\").",
+    name = "agents-vibe env",
+    about = "Print shell lines that pin this shell to a stored account's session profile (eval \"$(agents-vibe env 2)\").",
     disable_version_flag = true
 )]
 struct EnvArgs {
@@ -72,14 +72,14 @@ struct EnvArgs {
 }
 
 const MAP_EPILOG: &str = "Examples:
-  ccsw map 2 ~/work/client-app
-  ccsw map user@example.com          # map the current directory
-  ccsw map                           # list all mappings";
+  agents-vibe map 2 ~/work/client-app
+  agents-vibe map user@example.com          # map the current directory
+  agents-vibe map                           # list all mappings";
 
 #[derive(Debug, Parser)]
 #[command(
-    name = "ccsw map",
-    about = "Map a stored account to a directory so `ccsw run` (with no account) auto-launches it there. With no arguments, lists all mappings.",
+    name = "agents-vibe map",
+    about = "Map a stored account to a directory so `agents-vibe run` (with no account) auto-launches it there. With no arguments, lists all mappings.",
     after_help = MAP_EPILOG,
     disable_version_flag = true
 )]
@@ -95,7 +95,7 @@ struct MapArgs {
 
 #[derive(Debug, Parser)]
 #[command(
-    name = "ccsw unmap",
+    name = "agents-vibe unmap",
     about = "Remove a directory → account mapping (default: current directory).",
     disable_version_flag = true
 )]
@@ -143,18 +143,20 @@ fn open_store(check_credential_store: bool) -> Result<(Store, Roster)> {
 
 fn cwd() -> Result<PathBuf> {
     std::env::current_dir().map_err(|err| {
-        crate::errors::CcswError::session(format!("could not read the current directory: {err}"))
+        crate::errors::AgentsVibeError::session(format!(
+            "could not read the current directory: {err}"
+        ))
     })
 }
 
-fn report(err: &crate::errors::CcswError) -> i32 {
+fn report(err: &crate::errors::AgentsVibeError) -> i32 {
     eprintln!("Error: {err}");
     1
 }
 
 pub fn run_cmd(argv: Vec<String>) -> i32 {
     let (head, tail) = split_tail(argv);
-    let args: RunArgs = match parse("ccsw run", head) {
+    let args: RunArgs = match parse("agents-vibe run", head) {
         Ok(args) => args,
         Err(code) => return code,
     };
@@ -196,7 +198,7 @@ pub fn run_cmd(argv: Vec<String>) -> i32 {
 }
 
 pub fn env_cmd(argv: Vec<String>) -> i32 {
-    let args: EnvArgs = match parse("ccsw env", argv) {
+    let args: EnvArgs = match parse("agents-vibe env", argv) {
         Ok(args) => args,
         Err(code) => return code,
     };
@@ -206,7 +208,7 @@ pub fn env_cmd(argv: Vec<String>) -> i32 {
             .as_deref()
             .is_some_and(|s| Provider::parse_selector(s).is_none())
     {
-        eprintln!("ccsw env: error: --unset does not take a NUM|EMAIL|ALIAS argument");
+        eprintln!("agents-vibe env: error: --unset does not take a NUM|EMAIL|ALIAS argument");
         return 2;
     }
     if let Some(code) = root_guard() {
@@ -262,7 +264,7 @@ pub fn env_cmd(argv: Vec<String>) -> i32 {
 }
 
 pub fn map_cmd(argv: Vec<String>) -> i32 {
-    let args: MapArgs = match parse("ccsw map", argv) {
+    let args: MapArgs = match parse("agents-vibe map", argv) {
         Ok(args) => args,
         Err(code) => return code,
     };
@@ -292,7 +294,7 @@ pub fn map_cmd(argv: Vec<String>) -> i32 {
 }
 
 pub fn unmap_cmd(argv: Vec<String>) -> i32 {
-    let args: UnmapArgs = match parse("ccsw unmap", argv) {
+    let args: UnmapArgs = match parse("agents-vibe unmap", argv) {
         Ok(args) => args,
         Err(code) => return code,
     };
@@ -340,45 +342,46 @@ mod tests {
     #[test]
     fn run_flags_parse_with_last_history_flag_winning() {
         let args: RunArgs = parse(
-            "ccsw run",
+            "agents-vibe run",
             argv(&["2", "--share-history", "--no-share-history"]),
         )
         .unwrap();
         assert_eq!(args.account.as_deref(), Some("2"));
         assert!(!args.share_history);
         let args: RunArgs = parse(
-            "ccsw run",
+            "agents-vibe run",
             argv(&["--no-share-history", "--share-history", "--no-share"]),
         )
         .unwrap();
         assert!(args.share_history && args.no_share);
         assert_eq!(
-            parse::<RunArgs>("ccsw run", argv(&["--bogus"])).unwrap_err(),
+            parse::<RunArgs>("agents-vibe run", argv(&["--bogus"])).unwrap_err(),
             2
         );
         assert_eq!(
-            parse::<RunArgs>("ccsw run", argv(&["--help"])).unwrap_err(),
+            parse::<RunArgs>("agents-vibe run", argv(&["--help"])).unwrap_err(),
             0
         );
     }
 
     #[test]
     fn env_and_map_flags_parse() {
-        let args: EnvArgs = parse("ccsw env", argv(&["--shell", "fish", "--unset"])).unwrap();
+        let args: EnvArgs =
+            parse("agents-vibe env", argv(&["--shell", "fish", "--unset"])).unwrap();
         assert_eq!(args.shell, "fish");
         assert!(args.unset);
         assert_eq!(
-            parse::<EnvArgs>("ccsw env", argv(&["--shell", "zsh"])).unwrap_err(),
+            parse::<EnvArgs>("agents-vibe env", argv(&["--shell", "zsh"])).unwrap_err(),
             2
         );
         assert_eq!(env_cmd(argv(&["--unset", "2"])), 2);
-        let args: MapArgs = parse("ccsw map", argv(&["dev", "/tmp/x"])).unwrap();
+        let args: MapArgs = parse("agents-vibe map", argv(&["dev", "/tmp/x"])).unwrap();
         assert_eq!(args.account.as_deref(), Some("dev"));
         assert_eq!(args.path.as_deref(), Some(Path::new("/tmp/x")));
-        let args: UnmapArgs = parse("ccsw unmap", argv(&[])).unwrap();
+        let args: UnmapArgs = parse("agents-vibe unmap", argv(&[])).unwrap();
         assert!(args.path.is_none());
         assert_eq!(
-            parse::<UnmapArgs>("ccsw unmap", argv(&["a", "b"])).unwrap_err(),
+            parse::<UnmapArgs>("agents-vibe unmap", argv(&["a", "b"])).unwrap_err(),
             2
         );
     }

@@ -1,5 +1,5 @@
 //! macOS Keychain access through `/usr/bin/security` (spec §4): the same
-//! commands Claude Code runs, so creator == reader and nothing prompts.
+//! commands Claude Code runs. Oversized writes use the native Security framework.
 //! Compiled everywhere; only meaningful on macOS.
 
 use std::fmt;
@@ -29,12 +29,25 @@ pub struct CliOutput {
 /// How `security` is run; tests substitute a recorder.
 pub trait SecurityCli {
     fn run(&self, args: &[String], stdin_line: Option<&str>) -> io::Result<CliOutput>;
+
+    fn write_native(&self, _service: &str, _account: &str, _value: &str) -> io::Result<()> {
+        Err(io::Error::new(
+            io::ErrorKind::Unsupported,
+            "native Keychain unavailable",
+        ))
+    }
 }
 
 /// The real binary, with a bounded wait.
 pub struct SystemSecurity;
 
 impl SecurityCli for SystemSecurity {
+    #[cfg(target_os = "macos")]
+    fn write_native(&self, service: &str, account: &str, value: &str) -> io::Result<()> {
+        security_framework::passwords::set_generic_password(service, account, value.as_bytes())
+            .map_err(io::Error::other)
+    }
+
     fn run(&self, args: &[String], stdin_line: Option<&str>) -> io::Result<CliOutput> {
         let mut command = Command::new(SECURITY);
         command
@@ -171,7 +184,7 @@ impl<'a> Keychain<'a> {
 
     /// Create or update (`-U`) the item. The value is hex-encoded (`-X`) and the
     /// whole command goes through `security -i` on stdin so the secret never
-    /// appears in argv; a command over the stdin line limit uses argv instead.
+    /// appears in argv. Long commands and multiline labels use the native API.
     pub fn set_password(
         &self,
         service: &str,
@@ -184,24 +197,13 @@ impl<'a> Keychain<'a> {
             quote(account),
             quote(service)
         );
-        let result = if line.len() <= STDIN_LINE_LIMIT {
-            self.cli.run(&argv(["-i"]), Some(&line))
-        } else {
-            self.cli.run(
-                &argv([
-                    "add-generic-password",
-                    "-U",
-                    "-a",
-                    account,
-                    "-s",
-                    service,
-                    "-X",
-                    &hex_value,
-                ]),
-                None,
-            )
-        };
-        match result {
+        if line.len() > STDIN_LINE_LIMIT || line.chars().any(char::is_control) {
+            return self
+                .cli
+                .write_native(service, account, value)
+                .map_err(|err| KeychainError::Unavailable(err.to_string()));
+        }
+        match self.cli.run(&argv(["-i"]), Some(&line)) {
             Ok(out) if out.status == 0 => Ok(()),
             Ok(out) => Err(Self::unavailable("add-generic-password", &out)),
             Err(err) => Err(KeychainError::Unavailable(err.to_string())),
@@ -230,6 +232,7 @@ mod tests {
     #[derive(Default)]
     struct Fake {
         calls: RefCell<Vec<(Vec<String>, Option<String>)>>,
+        native_writes: RefCell<Vec<(String, String, String)>>,
         replies: RefCell<VecDeque<io::Result<CliOutput>>>,
     }
 
@@ -251,6 +254,12 @@ mod tests {
     }
 
     impl SecurityCli for Fake {
+        fn write_native(&self, service: &str, account: &str, value: &str) -> io::Result<()> {
+            self.native_writes
+                .borrow_mut()
+                .push((service.into(), account.into(), value.into()));
+            Ok(())
+        }
         fn run(&self, args: &[String], stdin_line: Option<&str>) -> io::Result<CliOutput> {
             self.calls
                 .borrow_mut()
@@ -296,7 +305,7 @@ mod tests {
     }
 
     #[test]
-    fn set_password_goes_through_stdin_as_hex_and_falls_back_to_argv() {
+    fn set_password_goes_through_stdin_as_hex_and_uses_native_for_long_values() {
         let fake = Fake::default();
         let keychain = Keychain::new(&fake);
         fake.reply(0, "");
@@ -312,13 +321,19 @@ mod tests {
                 hex::encode("{\"a\":\"b\"}")
             )
         );
-        fake.reply(0, "");
         let long = "x".repeat(3000);
         keychain.set_password(MANAGED_SERVICE, "me", &long).unwrap();
-        let (args, line) = fake.calls()[1].clone();
-        assert_eq!(line, None, "a line over 4032 bytes uses argv");
-        assert_eq!(args[0], "add-generic-password");
-        assert_eq!(args[7], hex::encode(&long));
+        keychain
+            .set_password(MANAGED_SERVICE, "multi\nline", "v")
+            .unwrap();
+        assert_eq!(
+            *fake.native_writes.borrow(),
+            [
+                (MANAGED_SERVICE.into(), "me".into(), long),
+                (MANAGED_SERVICE.into(), "multi\nline".into(), "v".into()),
+            ]
+        );
+        assert_eq!(fake.calls().len(), 1);
         fake.reply(1, "");
         assert!(keychain.set_password(LIVE_SERVICE, "me", "v").is_err());
     }

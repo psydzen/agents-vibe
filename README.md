@@ -1,4 +1,4 @@
-# ccsw
+# agents-vibe
 
 One place for your [OpenAI Codex CLI](https://github.com/openai/codex) and
 [Claude Code](https://github.com/anthropics/claude-code) accounts. Save logins,
@@ -16,9 +16,9 @@ check usage, and switch accounts from your terminal or a private browser console
 
 ## Remote Console
 
-In `ccsw`, select **Remote Console → Start and open browser**. The browser opens
+In `agents-vibe`, select **Remote Console → Start and open browser**. The browser opens
 with a one-use pairing link and connects automatically. Choose **Tailscale**
-to connect from another device, or run `ccsw serve` from the CLI.
+to connect from another device, or run `agents-vibe serve` from the CLI.
 
 View live quota, search accounts, inspect details, and confirm a switch from
 your desktop or phone.
@@ -37,17 +37,19 @@ Remote Console is included in **v0.9.0 and newer**. See [installation and upgrad
 
 ## Terminal dashboard
 
-Run `ccsw` for the account dashboard, or `ccsw watch` for a live usage monitor.
+Run `agents-vibe` for the account dashboard, or `agents-vibe watch` for a live usage monitor.
 Add accounts, switch logins, and inspect limits without leaving the terminal.
 
-<img src="docs/tui-dashboard.png" width="760" alt="ccsw terminal dashboard with active accounts, usage bars, reset times, and an account menu">
+<img src="docs/tui-dashboard.png" width="760" alt="agents-vibe terminal dashboard with active accounts, usage bars, reset times, and an account menu">
 
 [Account and CLI guide](docs/usage.md) · [Live monitor screenshot](docs/usage.md#dashboard-tui)
 
 ## Install
 
-Download a binary from the [releases page](https://github.com/newbdez33/ccsw/releases),
-extract it, and put `ccsw` on your `PATH`:
+From a local checkout, run `cargo install --path . --locked` to install the code on the current branch.
+
+Download a binary from the [releases page](https://github.com/psydzen/agents-vibe/releases),
+extract it, and put `agents-vibe` on your `PATH`:
 
 | Platform | Builds |
 | --- | --- |
@@ -58,14 +60,14 @@ extract it, and put `ccsw` on your `PATH`:
 Or install from source with Rust 1.90 or newer:
 
 ```bash
-cargo install --git https://github.com/newbdez33/ccsw --locked
+cargo install --git https://github.com/psydzen/agents-vibe --locked
 ```
 
 Save your existing provider logins, then open the dashboard:
 
 ```bash
-ccsw add
-ccsw
+agents-vibe add
+agents-vibe
 ```
 
 See [provider setup](docs/installation.md#provider-setup),

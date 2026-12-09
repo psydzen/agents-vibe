@@ -7,8 +7,8 @@
 use crate::VERSION;
 use crate::provider::Provider;
 
-pub const PROG: &str = "ccsw";
-pub const USAGE_LINE: &str = "usage: ccsw <command> [args] [options]";
+pub const PROG: &str = "agents-vibe";
+pub const USAGE_LINE: &str = "usage: agents-vibe <command> [args] [options]";
 
 /// Verbs rewritten to their legacy flag. `switch` is special-cased in [`translate`].
 const VERB_FLAGS: &[(&str, &str)] = &[
@@ -315,7 +315,7 @@ fn select(opts: &mut Options, command: Command) -> Result<(), String> {
     Ok(())
 }
 
-/// The cross-flag checks, in cswap's order; `--fetch-all` is ccsw's own.
+/// The cross-flag checks, in cswap's order; `--fetch-all` is agents-vibe's own.
 pub fn validate(opts: &Options) -> Result<(), String> {
     use Command::*;
     let command = opts.command.as_ref();
@@ -388,39 +388,40 @@ pub fn help_text() -> String {
 Multi-Account Switcher for OpenAI Codex and Claude Code
 
 Commands:
-  ccsw help                       show this help
-  ccsw list [codex|claude]        list managed accounts (both providers by default)
-  ccsw status [codex|claude]      show the active account of each provider
-  ccsw switch [codex|claude]      rotate to the next account of one provider
-  ccsw switch <num|email>         switch to a specific account (Codex or Claude)
-  ccsw add [codex|claude]         add the current login(s)
-  ccsw add-token [TOKEN|-]        register an OpenAI API key, or an Anthropic API key / setup-token (sk-ant-…)
-  ccsw remove <num|email>         remove an account
-  ccsw disable <num|email>        hold an account out of auto-rotation
-  ccsw enable <num|email>         return a disabled account to rotation
-  ccsw run <num|email> [-- ...]   run as an account, this terminal only
-  ccsw run                        run the current dir's mapped account
-  ccsw env <num|email>            print the provider home export for an account
-  ccsw map <num|email> [path]     map a directory to an account
-  ccsw map                        list directory mappings
-  ccsw unmap [path]               remove a directory mapping
-  ccsw alias <num|email> <name>   set a short alias for an account
-  ccsw alias <num|email> --unset  remove an account's alias
-  ccsw alias                      list all aliases
-  ccsw swap <a> <b>               exchange two accounts' slot numbers
-  ccsw move <a> <slot>            assign an account to a slot (swaps if taken)
-  ccsw auto [claude]              auto-switch Claude Code accounts near their rate limits
-  ccsw config [set KEY VALUE]     show or change settings (settings.json)
-  ccsw serve [--bind IP:PORT]     serve the paired remote account console
-  ccsw export <path>              export accounts
-  ccsw import <path> [--force]     import accounts from an export file (.ccsw, or claude-swap's)
-  ccsw import --from-cswap [DIR] [--retire]
+  agents-vibe help                       show this help
+  agents-vibe roster                     print launchable accounts as JSON without network access
+  agents-vibe list [codex|claude]        list managed accounts (both providers by default)
+  agents-vibe status [codex|claude]      show the active account of each provider
+  agents-vibe switch [codex|claude]      rotate to the next account of one provider
+  agents-vibe switch <num|email>         switch to a specific account (Codex or Claude)
+  agents-vibe add [codex|claude]         add the current login(s)
+  agents-vibe add-token [TOKEN|-]        register an OpenAI API key, or an Anthropic API key / setup-token (sk-ant-…)
+  agents-vibe remove <num|email>         remove an account
+  agents-vibe disable <num|email>        hold an account out of auto-rotation
+  agents-vibe enable <num|email>         return a disabled account to rotation
+  agents-vibe run <num|email> [-- ...]   run as an account, this terminal only
+  agents-vibe run                        run the current dir's mapped account
+  agents-vibe env <num|email>            print the provider home export for an account
+  agents-vibe map <num|email> [path]     map a directory to an account
+  agents-vibe map                        list directory mappings
+  agents-vibe unmap [path]               remove a directory mapping
+  agents-vibe alias <num|email> <name>   set a short alias for an account
+  agents-vibe alias <num|email> --unset  remove an account's alias
+  agents-vibe alias                      list all aliases
+  agents-vibe swap <a> <b>               exchange two accounts' slot numbers
+  agents-vibe move <a> <slot>            assign an account to a slot (swaps if taken)
+  agents-vibe auto [claude]              auto-switch Claude Code accounts near their rate limits
+  agents-vibe config [set KEY VALUE]     show or change settings (settings.json)
+  agents-vibe serve [--bind IP:PORT]     serve the paired remote account console
+  agents-vibe export <path>              export accounts
+  agents-vibe import <path> [--force]     import accounts from an export file (.agents-vibe, or claude-swap's)
+  agents-vibe import --from-cswap [DIR] [--retire]
                                   import a claude-swap store directly (default DIR: the
                                   platform's claude-swap location); --retire renames it afterwards
-  ccsw tui                        interactive dashboard (also: bare ccsw)
-  ccsw watch                      dashboard, opened on the live watch page
-  ccsw upgrade                    how to upgrade to the latest release
-  ccsw purge                      remove all ccsw data
+  agents-vibe tui                        interactive dashboard (also: bare agents-vibe)
+  agents-vibe watch                      dashboard, opened on the live watch page
+  agents-vibe upgrade                    how to upgrade to the latest release
+  agents-vibe purge                      remove all agents-vibe data
 
 Aliases: ls=list  rm=remove  update=upgrade
 
@@ -456,7 +457,7 @@ options:
   --force               Overwrite existing accounts during import; with 'switch
                         <num|email>', activate the stored credentials without
                         backing up the current login first
-  --full                Accepted for compatibility (use with 'export'); ccsw exports
+  --full                Accepted for compatibility (use with 'export'); agents-vibe exports
                         always carry each account's stored identity
   --from-cswap          With 'import': read a claude-swap store directory
                         instead of an export file
@@ -468,21 +469,21 @@ options:
                         'switch', 'add', 'list' or 'status'
 
 Flags combine with subcommands:
-  ccsw switch --strategy best           # pick the account with most quota left
-  ccsw switch --strategy next-available # rotate, skipping rate-limited accounts
-  ccsw switch claude                     # rotate among the Claude accounts
-  ccsw switch user@example.com
-  ccsw list --token-status
-  ccsw list --json
-  ccsw list claude --json --fetch-all    # collectors: measure every stale account at once
-  ccsw add --slot 3                      # add to a specific slot
-  ccsw add-token sk-... --email me@example.com
-  ccsw add-token sk-ant-oat01-... --email me@example.com
-  ccsw run 2 -- resume                   # forward args after '--' to codex
-  ccsw auto --once                       # single auto-switch tick for Claude Code (cron-friendly)
-  ccsw config set autoswitch.threshold 80
+  agents-vibe switch --strategy best           # pick the account with most quota left
+  agents-vibe switch --strategy next-available # rotate, skipping rate-limited accounts
+  agents-vibe switch claude                     # rotate among the Claude accounts
+  agents-vibe switch user@example.com
+  agents-vibe list --token-status
+  agents-vibe list --json
+  agents-vibe list claude --json --fetch-all    # collectors: measure every stale account at once
+  agents-vibe add --slot 3                      # add to a specific slot
+  agents-vibe add-token sk-... --email me@example.com
+  agents-vibe add-token sk-ant-oat01-... --email me@example.com
+  agents-vibe run 2 -- resume                   # forward args after '--' to codex
+  agents-vibe auto --once                       # single auto-switch tick for Claude Code (cron-friendly)
+  agents-vibe config set autoswitch.threshold 80
 
-The original flag spellings (ccsw --switch, ccsw --list, ...) keep working.
+The original flag spellings (agents-vibe --switch, agents-vibe --list, ...) keep working.
 "
     )
 }
@@ -532,8 +533,8 @@ mod tests {
             (&["rm", "2"], &["--remove-account", "2"]),
             (&["update"], &["--upgrade"]),
             (
-                &["export", "b.ccsw", "--full"],
-                &["--export", "b.ccsw", "--full"],
+                &["export", "b.agents-vibe", "--full"],
+                &["--export", "b.agents-vibe", "--full"],
             ),
             (&["bogus"], &["bogus"]),
             (&["help"], &["--help"]),
@@ -622,8 +623,11 @@ mod tests {
     #[test]
     fn cross_flag_validation_in_order() {
         let check = |args: &[&str]| validate(&parse(&argv(args)).unwrap()).unwrap_err();
-        assert_eq!(check(&[]), "no command given — try 'ccsw help'");
-        assert_eq!(check(&["--json"]), "no command given — try 'ccsw help'");
+        assert_eq!(check(&[]), "no command given — try 'agents-vibe help'");
+        assert_eq!(
+            check(&["--json"]),
+            "no command given — try 'agents-vibe help'"
+        );
         assert_eq!(
             check(&["--status", "--token-status"]),
             "--token-status can only be used with 'list'"
@@ -709,17 +713,17 @@ mod tests {
     #[test]
     fn help_and_version() {
         let help = help_text();
-        assert!(help.starts_with("usage: ccsw <command> [args] [options]\n"));
+        assert!(help.starts_with("usage: agents-vibe <command> [args] [options]\n"));
         assert!(help.contains("Multi-Account Switcher for OpenAI Codex and Claude Code"));
         assert!(help.contains("Aliases: ls=list  rm=remove  update=upgrade"));
         assert!(help.contains("keep working"));
-        assert!(help.contains("ccsw switch [codex|claude]"));
+        assert!(help.contains("agents-vibe switch [codex|claude]"));
         assert!(help.contains("sk-ant-"));
         assert!(help.contains("--fetch-all"));
         assert!(help.contains("--from-cswap"));
         assert!(help.contains("--retire"));
         // The previous engine is named only inside the `--from-cswap` flag.
         assert!(!help.replace("--from-cswap", "").contains("cswap "));
-        assert_eq!(version_line(), format!("ccsw {VERSION}"));
+        assert_eq!(version_line(), format!("agents-vibe {VERSION}"));
     }
 }

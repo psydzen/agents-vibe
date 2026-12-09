@@ -4,7 +4,7 @@
 
 Use a browser on your desktop or phone to check account usage and switch the
 default Codex or Claude Code login on your host. The console is embedded in
-`ccsw`; it needs no separate web server or frontend build.
+`agents-vibe`; it needs no separate web server or frontend build.
 
 Remote Console requires **v0.9.0 or newer**. See [installation and upgrades](installation.md).
 QR pairing in the TUI requires **v0.9.1 or newer**.
@@ -17,7 +17,7 @@ then start the console on the machine that holds those accounts.
 
 ### From the TUI
 
-Run `ccsw`, select **Remote Console**, then **Start and open browser**. Press
+Run `agents-vibe`, select **Remote Console**, then **Start and open browser**. Press
 Enter or click the action row. The browser opens a pairing link and connects
 automatically. The page removes the code from the address bar immediately.
 
@@ -48,14 +48,14 @@ the code.
 ### From the CLI
 
 ```bash
-ccsw serve  # http://127.0.0.1:3000/
+agents-vibe serve  # http://127.0.0.1:3000/
 ```
 
 Open the printed URL and enter the pairing code from the terminal. Keep that
 terminal running; Ctrl-C stops the server.
 
 - A pairing code works once and expires after five minutes.
-- In `ccsw serve`, press Enter in the host terminal for a new code, including
+- In `agents-vibe serve`, press Enter in the host terminal for a new code, including
   when you pair another browser. Existing browser sessions stay connected.
 - Browser sessions last up to 12 hours. Stopping the server revokes them all.
 - **Connection → Disconnect this browser** ends only the current session.
@@ -63,7 +63,7 @@ terminal running; Ctrl-C stops the server.
 For a view-only console:
 
 ```bash
-ccsw serve --read-only
+agents-vibe serve --read-only
 ```
 
 Read-only mode blocks account switches and manual refresh requests. Background
@@ -146,8 +146,8 @@ From the CLI, bind to the host's own Tailscale address.
 Find it with `tailscale ip -4`, then substitute it for the example below:
 
 ```bash
-ccsw serve --bind 100.101.102.103:3000
-ccsw serve --bind 100.101.102.103:3000 --read-only
+agents-vibe serve --bind 100.101.102.103:3000
+agents-vibe serve --bind 100.101.102.103:3000 --read-only
 ```
 
 Open the printed URL on the other device and pair it as above. Direct listeners
@@ -157,11 +157,11 @@ wildcard binds are rejected. The server checks a direct Tailscale bind every
 
 ### HTTPS with Tailscale Serve
 
-Configure the proxy separately and give ccsw the exact HTTPS origin assigned
+Configure the proxy separately and give agents-vibe the exact HTTPS origin assigned
 to your host:
 
 ```bash
-ccsw serve --external-origin https://host.example-tailnet.ts.net
+agents-vibe serve --external-origin https://host.example-tailnet.ts.net
 ```
 
 In another terminal:
@@ -170,10 +170,10 @@ In another terminal:
 tailscale serve --bg 3000
 ```
 
-Replace the example hostname with your host's HTTPS name. The ccsw listener
-stays on loopback. ccsw does not configure Tailscale, ACLs, or Funnel.
+Replace the example hostname with your host's HTTPS name. The agents-vibe listener
+stays on loopback. agents-vibe does not configure Tailscale, ACLs, or Funnel.
 
 Pairing is required even on the tailnet. Use the exact printed URL: Host and
-Origin checks reject alternate addresses, and ccsw does not trust forwarded
+Origin checks reject alternate addresses, and agents-vibe does not trust forwarded
 request headers. Session cookies are HttpOnly and SameSite=Strict, and Secure
 with HTTPS. Account responses exclude credentials and raw provider errors.

@@ -11,14 +11,14 @@ use ratatui::backend::TestBackend;
 use ratatui::buffer::Buffer;
 use ratatui::style::{Color, Modifier};
 
-use ccsw::cli::tui::TuiStart;
-use ccsw::model::{NormalizedUsage, ScopedWindow, Spend, WindowUsage, format_iso};
-use ccsw::provider::Provider;
-use ccsw::store::usage_store::UsageEntry;
-use ccsw::tui::app::{App, Inbound};
-use ccsw::tui::console::{Event, PairingLink};
-use ccsw::tui::snapshot::{AccountSnapshot, AccountsSnapshot};
-use ccsw::tui::theme::{DARK, ThemeName};
+use agents_vibe::cli::tui::TuiStart;
+use agents_vibe::model::{NormalizedUsage, ScopedWindow, Spend, WindowUsage, format_iso};
+use agents_vibe::provider::Provider;
+use agents_vibe::store::usage_store::UsageEntry;
+use agents_vibe::tui::app::{App, Inbound};
+use agents_vibe::tui::console::{Event, PairingLink};
+use agents_vibe::tui::snapshot::{AccountSnapshot, AccountsSnapshot};
+use agents_vibe::tui::theme::{DARK, ThemeName};
 
 const NOW: f64 = 1_790_000_000.0;
 const COLS: u16 = 96;

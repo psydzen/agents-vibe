@@ -2,23 +2,23 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** `ccsw export` writes a version-2 `.ccsw` envelope that carries Codex and Claude accounts, and `ccsw import` reads v2 envelopes, v1 `.ccsw` envelopes (all Codex) and cswap `.cswap` exports (all Claude); release v0.7.0.
+**Goal:** `agents-vibe export` writes a version-2 `.agents-vibe` envelope that carries Codex and Claude accounts, and `agents-vibe import` reads v2 envelopes, v1 `.agents-vibe` envelopes (all Codex) and cswap `.cswap` exports (all Claude); release v0.7.0.
 
-**Architecture:** Everything stays in `src/transfer.rs`. The envelope gains `provider` per account and `activeByProvider` beside `activeAccountNumber`; `credentials` is the provider's own slot-file object (§5). Import detects the envelope flavor from the root (`version` 2; `version` 1 with a ccsw marker; `version` 1 with `swapVersion` only), validates every entry for its provider in pass 1, then writes in pass 2 under the store lock, matching on `(provider, email, organizationUuid)`. Claude slot writes reuse the phase-3 ownership helpers (`claude::session::mutation_lock`, `mark_backup_replacement`, `is_quiescent`) exactly as `Switcher::refresh_in_place` does; export reconciles session-profile tokens through `claude::session::reconcile` before reading a Claude snapshot and prefers the live login for the active slot, as the Codex side already does.
+**Architecture:** Everything stays in `src/transfer.rs`. The envelope gains `provider` per account and `activeByProvider` beside `activeAccountNumber`; `credentials` is the provider's own slot-file object (§5). Import detects the envelope flavor from the root (`version` 2; `version` 1 with a agents-vibe marker; `version` 1 with `swapVersion` only), validates every entry for its provider in pass 1, then writes in pass 2 under the store lock, matching on `(provider, email, organizationUuid)`. Claude slot writes reuse the phase-3 ownership helpers (`claude::session::mutation_lock`, `mark_backup_replacement`, `is_quiescent`) exactly as `Switcher::refresh_in_place` does; export reconciles session-profile tokens through `claude::session::reconcile` before reading a Claude snapshot and prefers the live login for the active slot, as the Codex side already does.
 
-**Tech Stack:** Rust 1.88 / edition 2024, serde_json, the existing `ccsw::claude` credential model (`ClaudeCredential`, `OauthAccount`, `SlotFile`), temp-store library tests and the `tests/support` binary harness (`CCSW_KEYCHAIN=off`).
+**Tech Stack:** Rust 1.88 / edition 2024, serde_json, the existing `agents_vibe::claude` credential model (`ClaudeCredential`, `OauthAccount`, `SlotFile`), temp-store library tests and the `tests/support` binary harness (`AGENTS_VIBE_KEYCHAIN=off`).
 
-**Spec:** `docs/specs/2026-10-07-ccsw-claude-provider-design.md` §5 (slot files), §6.2 (`export` / `import` row), §11 (Export / import), §15 (testing), §16 phase 4; messages and flow from `docs/specs/2026-09-29-ccsw-design.md` §11 and `docs/research/cswap-model-autoswitch.md` §8.
+**Spec:** `docs/specs/2026-10-07-agents-vibe-claude-provider-design.md` §5 (slot files), §6.2 (`export` / `import` row), §11 (Export / import), §15 (testing), §16 phase 4; messages and flow from `docs/specs/2026-09-29-agents-vibe-design.md` §11 and `docs/research/cswap-model-autoswitch.md` §8.
 
 ## Global Constraints
 
 - Work in the current checkout and branch; do not create a worktree, do not rewrite history, never use bare `git stash` / `git stash pop`.
 - Quality gate before every commit claim: `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `env -u CODEX_HOME cargo test --all` (the host sets `CODEX_HOME`).
-- Tests use temporary stores, the file credential backend (`Paths::from_values` disables the Keychain; the binary harness sets `CCSW_KEYCHAIN=off`) and no network. Never read or write real credentials.
+- Tests use temporary stores, the file credential backend (`Paths::from_values` disables the Keychain; the binary harness sets `AGENTS_VIBE_KEYCHAIN=off`) and no network. Never read or write real credentials.
 - Identity is `(provider, email, organizationUuid)`; slots are one global space and gaps are never reused by import (`Roster::next_free_slot`).
 - Claude slot files are `{"claudeAiOauth": …, "oauthAccount": …}` or `{"primaryApiKey": …, "oauthAccount": …}`; only the login part is stored (`SlotFile::new` strips siblings such as `mcpOAuth`).
 - Unreadable stored credentials or session records mean uncertain ownership: propagate the error, never overwrite or refresh past it (phase-3 rule).
-- Messages are cswap's texts with `ccsw` substituted; Python-style `repr` / type names stay in validation errors.
+- Messages are cswap's texts with `agents-vibe` substituted; Python-style `repr` / type names stay in validation errors.
 - No first-launch migration, no `.cswap` writing, no encryption.
 - Commit messages and the PR carry no AI attribution; code, comments, commits and docs are concise English.
 
@@ -39,7 +39,7 @@
 - Test: `tests/transfer_roundtrip.rs`
 
 **Interfaces:**
-- Consumes: `ccsw::claude::live::{ClaudeLive, LiveLogin}`, `ccsw::claude::keychain::SystemSecurity`, `ccsw::claude::credentials::SlotFile`, `crate::claude::session::reconcile(store, slot, record, cli)` (pub(crate)), `Roster::active_for(Provider)`.
+- Consumes: `agents_vibe::claude::live::{ClaudeLive, LiveLogin}`, `agents_vibe::claude::keychain::SystemSecurity`, `agents_vibe::claude::credentials::SlotFile`, `crate::claude::session::reconcile(store, slot, record, cli)` (pub(crate)), `Roster::active_for(Provider)`.
 - Produces: envelope `version: 2`; per-account `provider: "codex"|"claude"`; root `activeByProvider: {"codex": n, "claude": m}` (only slots present in the file; omitted when empty); `activeAccountNumber` still the Codex active slot when in the file. `ExportReport` unchanged. Task 2 reads exactly these keys.
 
 - [ ] **Step 1: Update the existing export tests for version 2**
@@ -128,7 +128,7 @@ fn write_claude_live(fx: &Fx, creds: &Value, config: &Value) {
 fn export_carries_both_providers() {
     let fx = fixture();
     seed_mixed(&fx);
-    let path = fx.root.join("mixed.ccsw");
+    let path = fx.root.join("mixed.agents-vibe");
     let report = export_accounts(&fx.paths, ExportTarget::File(path.clone()), None, false).unwrap();
     assert_eq!(report.written, 3);
     assert_eq!(
@@ -178,7 +178,7 @@ fn export_claude_active_prefers_the_live_login_only_when_it_matches() {
     let fx = fixture();
     seed_mixed(&fx);
     let export = |fx: &Fx| {
-        export_accounts(&fx.paths, ExportTarget::File(fx.root.join("b.ccsw")), None, false)
+        export_accounts(&fx.paths, ExportTarget::File(fx.root.join("b.agents-vibe")), None, false)
             .unwrap()
             .envelope
     };
@@ -239,7 +239,7 @@ fn export_folds_a_newer_session_profile_token_into_a_claude_slot() {
     .unwrap();
 
     let report =
-        export_accounts(&fx.paths, ExportTarget::File(fx.root.join("b.ccsw")), Some("2"), false)
+        export_accounts(&fx.paths, ExportTarget::File(fx.root.join("b.agents-vibe")), Some("2"), false)
             .unwrap();
     assert_eq!(
         report.envelope["accounts"][0]["credentials"]["claudeAiOauth"]["refreshToken"],
@@ -253,7 +253,7 @@ fn export_folds_a_newer_session_profile_token_into_a_claude_slot() {
 }
 ```
 
-Add `use ccsw::provider::Provider;` to the test imports.
+Add `use agents_vibe::provider::Provider;` to the test imports.
 
 - [ ] **Step 2: Run the new tests to verify they fail**
 
@@ -279,7 +279,7 @@ struct Envelope {
     version: u64,
     exported_at: String,
     exported_from: &'static str,
-    ccsw_version: &'static str,
+    agents_vibe_version: &'static str,
     /// The same value under cswap's name, for readers that look for it.
     swap_version: &'static str,
     encrypted: bool,
@@ -432,7 +432,7 @@ git commit -m "feat(transfer): export both providers in a version 2 envelope"
 - Test: `tests/transfer_roundtrip.rs`
 
 **Interfaces:**
-- Consumes: Task 1's envelope keys; `ccsw::claude::credentials::{ClaudeCredential, CredentialKind, OauthAccount, SlotFile, OAUTH_ACCOUNT_KEY, looks_like_api_key}`; `crate::claude::session::{mutation_lock, mark_backup_replacement, is_quiescent}` (pub(crate) / pub); `Roster::{find_slot, active_for, set_active_for}`.
+- Consumes: Task 1's envelope keys; `agents_vibe::claude::credentials::{ClaudeCredential, CredentialKind, OauthAccount, SlotFile, OAUTH_ACCOUNT_KEY, looks_like_api_key}`; `crate::claude::session::{mutation_lock, mark_backup_replacement, is_quiescent}` (pub(crate) / pub); `Roster::{find_slot, active_for, set_active_for}`.
 - Produces: `import_accounts` accepts the three flavors; `ImportReport` unchanged. Task 3's CLI tests rely on the notice texts below.
 
 - [ ] **Step 1: Write the failing import tests**
@@ -475,7 +475,7 @@ fn sessions_marker_count(fx: &Fx) -> usize {
                 .filter(|e| {
                     e.file_name()
                         .to_string_lossy()
-                        .ends_with(".ccsw-stale-credentials")
+                        .ends_with(".agents-vibe-stale-credentials")
                 })
                 .count()
         })
@@ -486,7 +486,7 @@ fn sessions_marker_count(fx: &Fx) -> usize {
 fn import_round_trips_a_mixed_export() {
     let source = fixture();
     seed_mixed(&source);
-    let path = source.root.join("mixed.ccsw");
+    let path = source.root.join("mixed.agents-vibe");
     export_accounts(&source.paths, ExportTarget::File(path.clone()), None, false).unwrap();
 
     let target = fixture();
@@ -609,8 +609,8 @@ fn import_reads_a_cswap_export() {
 }
 
 #[test]
-fn import_keeps_v1_ccsw_envelopes_codex_and_defaults_v2_providers() {
-    // A v1 ccsw file always carries `swapVersion` too; the ccsw marker wins.
+fn import_keeps_v1_agents_vibe_envelopes_codex_and_defaults_v2_providers() {
+    // A v1 agents-vibe file always carries `swapVersion` too; the agents-vibe marker wins.
     let fx = fixture();
     let v1 = envelope(
         vec![entry(1, "a@example.com", "acct-a", chatgpt_auth("a@example.com", "acct-a", "rt"))],
@@ -745,7 +745,7 @@ fn import_force_on_a_claude_slot_marks_its_profile_stale() {
     let report = import_value(&fx, &env, true).unwrap();
     assert_eq!(
         report.notices[0],
-        "Warning: c@example.com (slot 2) has a live session-mode instance; its session profile keeps the pre-import credentials until it is restarted via 'ccsw run'."
+        "Warning: c@example.com (slot 2) has a live session-mode instance; its session profile keeps the pre-import credentials until it is restarted via 'agents-vibe run'."
     );
     assert_eq!(report.notices[1], "Overwrote c@example.com (slot 2)");
     assert_eq!(slot_creds(&fx, 2)["claudeAiOauth"]["refreshToken"], "crt-newer");
@@ -772,7 +772,7 @@ fn import_notes_a_written_claude_live_login() {
     let report = import_value(&fx, &value, false).unwrap();
     assert_eq!(
         report.notices.last().unwrap(),
-        "Note: c@example.com is your current live login — activate the imported credentials with: ccsw switch 7 --force"
+        "Note: c@example.com is your current live login — activate the imported credentials with: agents-vibe switch 7 --force"
     );
     // Both providers' live logins can be noted in one run.
     write_live(&fx, &chatgpt_auth("a@example.com", "acct-a", "rt-live"));
@@ -794,7 +794,7 @@ fn import_notes_a_written_claude_live_login() {
 - [ ] **Step 2: Run the new tests to verify they fail**
 
 Run: `env -u CODEX_HOME cargo test --test transfer_roundtrip import_ 2>&1 | grep -E '^test |panicked|expected' | head -40`
-Expected: `import_round_trips_a_mixed_export`, `import_round_trips_an_export_into_an_empty_store`, `import_reads_a_cswap_export`, `import_keeps_v1_ccsw_envelopes_codex_and_defaults_v2_providers`, `import_rejects_malformed_provider_entries`, `import_force_on_a_claude_slot_marks_its_profile_stale`, `import_notes_a_written_claude_live_login` FAIL (`unsupported export version: 2 (expected 1)`, cswap entries imported as Codex, missing messages). The pre-existing import tests still PASS.
+Expected: `import_round_trips_a_mixed_export`, `import_round_trips_an_export_into_an_empty_store`, `import_reads_a_cswap_export`, `import_keeps_v1_agents_vibe_envelopes_codex_and_defaults_v2_providers`, `import_rejects_malformed_provider_entries`, `import_force_on_a_claude_slot_marks_its_profile_stale`, `import_notes_a_written_claude_live_login` FAIL (`unsupported export version: 2 (expected 1)`, cswap entries imported as Codex, missing messages). The pre-existing import tests still PASS.
 
 - [ ] **Step 3: Implement flavor detection and provider-aware validation**
 
@@ -812,9 +812,9 @@ use crate::claude::credentials::{
 enum Flavor {
     /// `version: 2` — `provider` per account (absent means Codex).
     V2,
-    /// `version: 1` with `ccswVersion` / `cswitchVersion`: every account is Codex.
-    CcswV1,
-    /// `version: 1` from cswap (`swapVersion`, no ccsw marker): every account is Claude.
+    /// `version: 1` with `agentsVibeVersion` / `cswitchVersion`: every account is Codex.
+    AgentsVibeV1,
+    /// `version: 1` from cswap (`swapVersion`, no agents-vibe marker): every account is Claude.
     Cswap,
 }
 
@@ -834,7 +834,7 @@ impl ParsedEnvelope {
                 .get(&provider)
                 .copied()
                 .or((provider == Provider::Codex).then_some(self.active_account_number).flatten()),
-            (Flavor::CcswV1, Provider::Codex) | (Flavor::Cswap, Provider::Claude) => {
+            (Flavor::AgentsVibeV1, Provider::Codex) | (Flavor::Cswap, Provider::Claude) => {
                 self.active_account_number
             }
             _ => None,
@@ -851,16 +851,16 @@ impl ParsedEnvelope {
     let flavor = match version.and_then(Value::as_f64) {
         Some(v) if v == 2.0 => Flavor::V2,
         Some(v) if v == 1.0 => {
-            if root.contains_key("ccswVersion") || root.contains_key("cswitchVersion") {
-                Flavor::CcswV1
+            if root.contains_key("agentsVibeVersion") || root.contains_key("cswitchVersion") {
+                Flavor::AgentsVibeV1
             } else if root.contains_key("swapVersion") {
                 Flavor::Cswap
             } else {
-                Flavor::CcswV1
+                Flavor::AgentsVibeV1
             }
         }
         _ => {
-            return Err(CcswError::transfer(format!(
+            return Err(AgentsVibeError::transfer(format!(
                 "unsupported export version: {} (expected 1 or 2)",
                 python_repr(version)
             )));
@@ -890,12 +890,12 @@ impl ParsedEnvelope {
 
 ```rust
         let provider = match flavor {
-            Flavor::CcswV1 => Provider::Codex,
+            Flavor::AgentsVibeV1 => Provider::Codex,
             Flavor::Cswap => Provider::Claude,
             Flavor::V2 => match entry.get("provider") {
                 None | Some(Value::Null) => Provider::Codex,
                 Some(value) => serde_json::from_value::<Provider>(value.clone()).map_err(|_| {
-                    CcswError::transfer(format!(
+                    AgentsVibeError::transfer(format!(
                         "provider for {email} must be \"codex\" or \"claude\", got {}",
                         python_repr(Some(value))
                     ))
@@ -921,7 +921,7 @@ Build the record before the credentials (the Claude path needs it for a synthesi
                     (auth.0, api_key)
                 }
                 _ => {
-                    return Err(CcswError::transfer(format!(
+                    return Err(AgentsVibeError::transfer(format!(
                         "credentials for {email} must be a JSON object"
                     )));
                 }
@@ -940,7 +940,7 @@ Build the record before the credentials (the Claude path needs it for a synthesi
 The Claude helper:
 
 ```rust
-/// cswap's and ccsw's Claude shapes: a bare `sk-ant-api…` string, a slot file
+/// cswap's and agents-vibe's Claude shapes: a bare `sk-ant-api…` string, a slot file
 /// (`oauthAccount` inside), or a cswap entry (`config.oauthAccount`). Only the
 /// login part is kept; an `oauthAccount` found nowhere is synthesized from the
 /// entry's own fields.
@@ -957,7 +957,7 @@ fn claude_import_credentials(
             .filter(|value| value.is_object())
             .cloned(),
         Some(_) => {
-            return Err(CcswError::transfer(format!(
+            return Err(AgentsVibeError::transfer(format!(
                 "config for {email} must be a JSON object"
             )));
         }
@@ -965,13 +965,13 @@ fn claude_import_credentials(
     let mut credential = match entry.get("credentials") {
         Some(Value::String(text)) if looks_like_api_key(text) => ClaudeCredential::managed_key(text),
         Some(Value::String(_)) => {
-            return Err(CcswError::transfer(format!(
+            return Err(AgentsVibeError::transfer(format!(
                 "API-key credentials for {email} must be a raw sk-ant-api… string"
             )));
         }
         Some(value @ Value::Object(_)) => ClaudeCredential::from_value(value.clone()),
         _ => {
-            return Err(CcswError::transfer(format!(
+            return Err(AgentsVibeError::transfer(format!(
                 "credentials for {email} must be a JSON object"
             )));
         }
@@ -982,13 +982,13 @@ fn claude_import_credentials(
         .and_then(|map| map.remove(OAUTH_ACCOUNT_KEY))
         .filter(Value::is_object);
     if credential.kind() == CredentialKind::Unknown {
-        return Err(CcswError::transfer(format!(
+        return Err(AgentsVibeError::transfer(format!(
             "credentials for {email} hold no Claude login (expected claudeAiOauth or primaryApiKey)"
         )));
     }
     let is_api_key = credential.kind() == CredentialKind::ApiKey;
     if flagged_api_key && !is_api_key {
-        return Err(CcswError::transfer(format!(
+        return Err(AgentsVibeError::transfer(format!(
             "API-key credentials for {email} must be a raw sk-ant-api… string"
         )));
     }
@@ -1043,7 +1043,7 @@ In `import_accounts`:
                     notice(
                         &mut report.notices,
                         format!(
-                            "Warning: {email} (slot {slot}) has a live session-mode instance; its session profile keeps the pre-import credentials until it is restarted via 'ccsw run'."
+                            "Warning: {email} (slot {slot}) has a live session-mode instance; its session profile keeps the pre-import credentials until it is restarted via 'agents-vibe run'."
                         ),
                     );
                 }
@@ -1150,7 +1150,7 @@ git commit -m "feat(transfer): import v2, v1 and cswap envelopes by provider"
 
 **Files:**
 - Create: `tests/cli_transfer.rs`
-- Modify: `src/cli/legacy.rs` (`--full` help line), `README.md` (intro lines 7–8, "Other commands", a short "Export / import" paragraph), `CHANGELOG.md` (new `v0.7.0` section), `handover.md` (phase-4 status), `docs/specs/2026-10-07-ccsw-claude-provider-design.md` (append "Phase 4 implementation notes"), `Cargo.toml` + `Cargo.lock` (`0.7.0`).
+- Modify: `src/cli/legacy.rs` (`--full` help line), `README.md` (intro lines 7–8, "Other commands", a short "Export / import" paragraph), `CHANGELOG.md` (new `v0.7.0` section), `handover.md` (phase-4 status), `docs/specs/2026-10-07-agents-vibe-claude-provider-design.md` (append "Phase 4 implementation notes"), `Cargo.toml` + `Cargo.lock` (`0.7.0`).
 
 **Interfaces:**
 - Consumes: Task 2's notice texts and the `tests/support` harness (`Cli::new`, `add_chatgpt`, `add_claude`, `run`, `run_with_stdin`, `roster`, `credential`, `claude_credentials`, `claude_config`, `write_claude_live`).
@@ -1174,7 +1174,7 @@ fn export_and_import_a_mixed_roster_through_the_binary() {
     let source = Cli::new();
     source.add_chatgpt("alice@example.com", "acct-alice", "rt-a");
     source.add_claude("one@example.com", "org-1", "Acme", "crt-1");
-    let path = source.root.path().join("backup.ccsw");
+    let path = source.root.path().join("backup.agents-vibe");
     let path_str = path.to_str().unwrap();
 
     let run = source.run(&["export", path_str]);
@@ -1315,15 +1315,15 @@ Expected: both PASS already if Tasks 1–2 are complete (this task adds end-to-e
 
 - [ ] **Step 3: Update the help text and the docs**
 
-`src/cli/legacy.rs`, the `--full` option: `--full                Accepted for compatibility (use with 'export'); ccsw exports\n                        always carry each account's stored identity`. (Keep the two-line layout of its neighbours; run `env -u CODEX_HOME cargo test --lib cli::legacy` afterwards.)
+`src/cli/legacy.rs`, the `--full` option: `--full                Accepted for compatibility (use with 'export'); agents-vibe exports\n                        always carry each account's stored identity`. (Keep the two-line layout of its neighbours; run `env -u CODEX_HOME cargo test --lib cli::legacy` afterwards.)
 
 `README.md`:
 - Lines 7–8: replace `Session mode supports both providers. Export/import still covers Codex accounts; mixed-provider transfers are a later phase.` with `Session mode, export and import cover both providers.`
 - Under "Other commands", after the `export` / `import` line, add a paragraph:
 
 ```markdown
-`ccsw export` writes a version-2 `.ccsw` file with every Codex and Claude account
-(`--account` limits it to one). `ccsw import` reads those files, version-1 `.ccsw` files
+`agents-vibe export` writes a version-2 `.agents-vibe` file with every Codex and Claude account
+(`--account` limits it to one). `agents-vibe import` reads those files, version-1 `.agents-vibe` files
 from earlier releases (all Codex) and `cswap` exports (`.cswap`, all Claude Code), matching
 accounts on provider, email and organization; `--force` overwrites matches in place and a
 quarantined dead-token slot is replaced without it. Exports hold credentials in plain JSON:
@@ -1337,15 +1337,15 @@ keep them private.
 
 ### Added
 
-- Export and import both providers. The `.ccsw` envelope is version 2: every
+- Export and import both providers. The `.agents-vibe` envelope is version 2: every
   account carries `provider`, `activeByProvider` records each provider's active
   slot and Claude credentials are the stored slot file. The active Claude login
   is exported from the live backend when it matches, and session-profile
   rotations are folded into the slot first.
-- Import `cswap` exports (`swapVersion` without a ccsw marker): accounts become
+- Import `cswap` exports (`swapVersion` without a agents-vibe marker): accounts become
   Claude Code accounts, `config.oauthAccount` is kept, a bare `sk-ant-api…`
   credential becomes a managed key and emails take the lowercase Claude identity.
-- Version-1 `.ccsw` files still import as Codex accounts.
+- Version-1 `.agents-vibe` files still import as Codex accounts.
 
 ### Changed
 
@@ -1354,7 +1354,7 @@ keep them private.
 - Exports from this release are version 2; earlier releases cannot import them.
 ```
 
-`docs/specs/2026-10-07-ccsw-claude-provider-design.md`, append:
+`docs/specs/2026-10-07-agents-vibe-claude-provider-design.md`, append:
 
 ```markdown
 
@@ -1363,8 +1363,8 @@ keep them private.
 - The envelope adds `activeByProvider` (the roster's name, §5) beside
   `activeAccountNumber`; import seeds each provider's active slot only when it is unset
   locally. cswap's `activeAccountNumber` seeds the Claude side, `0` meaning unset.
-- Flavor is decided from the root: `version` 2; `version` 1 with `ccswVersion` or
-  `cswitchVersion` is a ccsw v1 file (Codex); `version` 1 with `swapVersion` alone is a
+- Flavor is decided from the root: `version` 2; `version` 1 with `agentsVibeVersion` or
+  `cswitchVersion` is a agents-vibe v1 file (Codex); `version` 1 with `swapVersion` alone is a
   cswap file (Claude). A v2 account without `provider` is Codex, as in the roster.
 - Claude entries keep only the login part of `credentials`; `oauthAccount` comes from the
   slot file, else `config.oauthAccount`, else the entry's own fields. Credentials without
@@ -1381,7 +1381,7 @@ keep them private.
 
 - [ ] **Step 4: Bump the version**
 
-`Cargo.toml`: `version = "0.7.0"`. Run `cargo build 2>&1 | tail -2` so `Cargo.lock` follows, then `git diff --stat Cargo.lock` to confirm only the `ccsw` entry changed.
+`Cargo.toml`: `version = "0.7.0"`. Run `cargo build 2>&1 | tail -2` so `Cargo.lock` follows, then `git diff --stat Cargo.lock` to confirm only the `agents-vibe` entry changed.
 
 - [ ] **Step 5: Run the quality gate**
 
@@ -1391,7 +1391,7 @@ Expected: fmt silent, clippy `Finished`, every `test result: ok`.
 - [ ] **Step 6: Commit**
 
 ```bash
-git add tests/cli_transfer.rs src/cli/legacy.rs README.md CHANGELOG.md handover.md docs/specs/2026-10-07-ccsw-claude-provider-design.md Cargo.toml Cargo.lock
+git add tests/cli_transfer.rs src/cli/legacy.rs README.md CHANGELOG.md handover.md docs/specs/2026-10-07-agents-vibe-claude-provider-design.md Cargo.toml Cargo.lock
 git commit -m "feat(transfer): cover the CLI, document provider transfers and release v0.7.0"
 ```
 

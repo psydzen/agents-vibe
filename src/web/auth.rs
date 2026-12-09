@@ -4,7 +4,7 @@ use std::time::{Duration, Instant};
 use sha2::{Digest, Sha256};
 use subtle::ConstantTimeEq;
 
-pub const COOKIE: &str = "ccsw_session";
+pub const COOKIE: &str = "agents_vibe_session";
 pub const SESSION_LIFETIME: Duration = Duration::from_secs(12 * 60 * 60);
 pub const PAIRING_LIFETIME: Duration = Duration::from_secs(5 * 60);
 

@@ -1,17 +1,17 @@
 [package]
-name = "ccsw"
+name = "agents-vibe"
 version = "0.9.5"
 edition = "2024"
 rust-version = "1.90"
 description = "Multi-account switcher for the OpenAI Codex CLI and Claude Code (cswap-compatible interface)"
 license = "MIT"
-repository = "https://github.com/newbdez33/ccsw"
+repository = "https://github.com/psydzen/agents-vibe"
 readme = "README.md"
 keywords = ["codex", "claude", "account-switcher", "cli", "tui"]
 categories = ["command-line-utilities"]
 
 [[bin]]
-name = "ccsw"
+name = "agents-vibe"
 path = "src/main.rs"
 
 [dependencies]
@@ -52,6 +52,9 @@ unicode-normalization = "0.1"
 
 [dev-dependencies]
 quircs = "0.10"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+security-framework = "3.7"
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Threading"] }

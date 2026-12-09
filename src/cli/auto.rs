@@ -1,4 +1,4 @@
-//! `ccsw auto` — parses its own arguments (everything after the verb).
+//! `agents-vibe auto` — parses its own arguments (everything after the verb).
 
 use crate::switcher::{SilentUi, Switcher};
 

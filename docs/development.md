@@ -2,7 +2,7 @@
 
 [Back to overview](../README.md)
 
-Build, test, and maintain ccsw from a source checkout.
+Build, test, and maintain agents-vibe from a source checkout.
 
 ## Build from source
 
@@ -29,16 +29,16 @@ cargo fmt --check
 ```
 
 The integration tests run the built binary against fake `codex` and `claude` executables
-and a local mock of the usage and token endpoints (`CCSW_USAGE_URL`, `CCSW_TOKEN_URL`, and
-`CCSW_CLAUDE_USAGE_URL`, `CCSW_CLAUDE_TOKEN_URL` for Claude); tests set
-`CCSW_KEYCHAIN=off`, and `CCSW_CLAUDE_LOCK_BUDGET_MS` shortens the Claude lock
+and a local mock of the usage and token endpoints (`AGENTS_VIBE_USAGE_URL`, `AGENTS_VIBE_TOKEN_URL`, and
+`AGENTS_VIBE_CLAUDE_USAGE_URL`, `AGENTS_VIBE_CLAUDE_TOKEN_URL` for Claude); tests set
+`AGENTS_VIBE_KEYCHAIN=off`, and `AGENTS_VIBE_CLAUDE_LOCK_BUDGET_MS` shortens the Claude lock
 wait. These tests use isolated homes and local mocks instead of your provider accounts.
 Changes are listed in the [changelog](../CHANGELOG.md).
 
 ## Release maintenance
 
 Tagging `v*` builds archives for macOS, Linux, and Windows through the
-[release workflow](https://github.com/newbdez33/ccsw/blob/main/.github/workflows/release.yml).
+[release workflow](https://github.com/psydzen/agents-vibe/blob/main/.github/workflows/release.yml).
 The archives include this overview, user guides, and screenshots.
 
 When preparing a release, update `Cargo.toml`, `Cargo.lock`, the changelog, and
@@ -49,25 +49,25 @@ unreleased notices for features included in the release.
 
 ## Design notes
 
-The repository keeps [specifications](https://github.com/newbdez33/ccsw/tree/main/docs/specs),
-[implementation plans](https://github.com/newbdez33/ccsw/tree/main/docs/plans), and
-[research notes](https://github.com/newbdez33/ccsw/tree/main/docs/research)
+The repository keeps [specifications](https://github.com/psydzen/agents-vibe/tree/main/docs/specs),
+[implementation plans](https://github.com/psydzen/agents-vibe/tree/main/docs/plans), and
+[research notes](https://github.com/psydzen/agents-vibe/tree/main/docs/research)
 separate from the user guides.
 
 ## Tutorial production
 
 Use the [video production workflow](video-production.md) to prepare UI sources,
 generate narration, render a vertical tutorial, and check the upload. The
-[2026-11-03 production record](https://github.com/newbdez33/ccsw/blob/main/docs/specs/2026-11-03-ccsw-claude-tutorial.md) preserves
+[2026-11-03 production record](https://github.com/psydzen/agents-vibe/blob/main/docs/specs/2026-11-03-agents-vibe-claude-tutorial.md) preserves
 the final layout, scene timing, source versions, and publication result for the
 Claude Code account tutorial.
 
 ## Origins
 
-`ccsw` is a Rust port of [claude-swap (`cswap`)](https://github.com/realiti4/claude-swap)
+`agents-vibe` is a Rust port of [claude-swap (`cswap`)](https://github.com/realiti4/claude-swap)
 that manages Claude Code and Codex accounts in one roster: the commands, options, JSON
 output, settings, export format and full-screen dashboard follow `cswap`, so `cswap list`
-becomes `ccsw list` and a `.cswap` export imports as is.
+becomes `agents-vibe list` and a `.cswap` export imports as is.
 
 The Claude Code mechanics (Keychain and credentials file, `oauthAccount` identity, Claude
 Code's lock files, OAuth refresh, the usage API and

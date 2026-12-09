@@ -88,7 +88,7 @@ impl AutoScreen {
             engine_available: false,
         };
         screen.push_system(
-            "— no Claude Code account: auto-switch covers Claude Code only (ccsw add claude) —",
+            "— no Claude Code account: auto-switch covers Claude Code only (agents-vibe add claude) —",
             stamp,
         );
         screen
@@ -588,7 +588,7 @@ mod tests {
         assert!(!auto.engine_available());
         assert_eq!(
             auto.log()[0].text,
-            "— no Claude Code account: auto-switch covers Claude Code only (ccsw add claude) —"
+            "— no Claude Code account: auto-switch covers Claude Code only (agents-vibe add claude) —"
         );
         assert_eq!(auto.badge(&DARK).content, " OFF ");
         assert!(

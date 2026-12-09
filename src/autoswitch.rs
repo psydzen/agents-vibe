@@ -1,4 +1,4 @@
-//! Auto-switch engine, events, loop, and the `ccsw auto` front end (spec §9;
+//! Auto-switch engine, events, loop, and the `agents-vibe auto` front end (spec §9;
 //! research notes `cswap-model-autoswitch.md` §6 and `cswap-cli-contract.md` §10).
 //!
 //! The engine talks to the switcher through [`AutoFacade`] so it can be driven
@@ -37,7 +37,7 @@ pub const IDLE_HOLD_MAX_S: f64 = 1800.0;
 
 /// Why `auto` is Claude-only (spec §9): Codex sessions keep the account they
 /// started with until they restart, so switching under them achieves nothing.
-pub const CLAUDE_ONLY_NOTICE: &str = "Auto-switch covers Claude Code accounts only: Codex sessions do not pick up a switched account without a restart. Add a Claude Code account with 'ccsw add claude' first.";
+pub const CLAUDE_ONLY_NOTICE: &str = "Auto-switch covers Claude Code accounts only: Codex sessions do not pick up a switched account without a restart. Add a Claude Code account with 'agents-vibe add claude' first.";
 
 /// What the engine needs from the switcher.
 pub trait AutoFacade {
@@ -320,7 +320,7 @@ impl Event {
                 email,
                 reason,
             } => format!(
-                "Account-{number} ({email}) quarantined: {reason}. Log in with it and run 'ccsw add --slot {number}' to recover."
+                "Account-{number} ({email}) quarantined: {reason}. Log in with it and run 'agents-vibe add --slot {number}' to recover."
             ),
             Self::AccountUnquarantined {
                 number,
@@ -511,11 +511,14 @@ impl<'a> Engine<'a> {
                 });
                 match other {
                     CurrentAccount::NoLogin => {
-                        self.no_switch("no-active-account", "log in and run 'ccsw add' first");
+                        self.no_switch(
+                            "no-active-account",
+                            "log in and run 'agents-vibe add' first",
+                        );
                     }
                     _ => self.no_switch(
                         "unmanaged-active-account",
-                        "run 'ccsw add' to include it in rotation",
+                        "run 'agents-vibe add' to include it in rotation",
                     ),
                 }
                 return Ok(TickOutcome::NoAction);
@@ -1209,22 +1212,22 @@ const AUTO_EPILOG: &str = "Exit codes with --once:
 Auto-switch covers Claude Code accounts: a running Claude Code session picks the
 new login up by itself (next message, or ~30 s with the macOS Keychain). Codex
 sessions keep the account they started with until they restart, so there is no
-Codex auto-switch; use `ccsw switch` and restart the session instead.
+Codex auto-switch; use `agents-vibe switch` and restart the session instead.
 
 Examples:
-  ccsw auto                       # foreground loop, switch at 90% used
-  ccsw auto claude                # the same (claude is the only provider)
-  ccsw auto --threshold 80        # switch earlier
-  ccsw auto --model Fable         # also switch when that model's weekly limit is hit
-  ccsw auto --json                # one JSON event per line (for scripts)
-  ccsw auto --once; echo $?       # single tick, outcome in exit code
-  ccsw auto --dry-run             # log decisions, never actually switch
+  agents-vibe auto                       # foreground loop, switch at 90% used
+  agents-vibe auto claude                # the same (claude is the only provider)
+  agents-vibe auto --threshold 80        # switch earlier
+  agents-vibe auto --model Fable         # also switch when that model's weekly limit is hit
+  agents-vibe auto --json                # one JSON event per line (for scripts)
+  agents-vibe auto --once; echo $?       # single tick, outcome in exit code
+  agents-vibe auto --dry-run             # log decisions, never actually switch
 
 Defaults live in settings.json in the backup root; flags override them.";
 
 #[derive(Debug, Parser)]
 #[command(
-    name = "ccsw auto",
+    name = "agents-vibe auto",
     about = "Automatically switch Claude Code accounts when the active one nears its 5h/7d rate limit. Runs a foreground polling loop; use --once for a single tick (cron-friendly).",
     after_help = AUTO_EPILOG,
     disable_version_flag = true
@@ -1376,7 +1379,7 @@ fn install_signal_handlers(stop: Arc<AtomicBool>, interrupted: Arc<AtomicBool>) 
     });
 }
 
-/// `ccsw auto` (everything after the verb). Returns the exit status.
+/// `agents-vibe auto` (everything after the verb). Returns the exit status.
 pub fn run_cli(argv: Vec<String>, facade: &mut dyn AutoFacade) -> i32 {
     run_cli_to(argv, facade, &mut std::io::stdout())
 }
@@ -1394,14 +1397,15 @@ pub fn run_cli_to(argv: Vec<String>, facade: &mut dyn AutoFacade, out: &mut dyn 
         }
         None => {}
     }
-    let args = match AutoArgs::try_parse_from(std::iter::once("ccsw auto".to_string()).chain(argv))
-    {
-        Ok(args) => args,
-        Err(err) => {
-            let _ = err.print();
-            return err.exit_code();
-        }
-    };
+    let args =
+        match AutoArgs::try_parse_from(std::iter::once("agents-vibe auto".to_string()).chain(argv))
+        {
+            Ok(args) => args,
+            Err(err) => {
+                let _ = err.print();
+                return err.exit_code();
+            }
+        };
     if let Some(code) = root_guard() {
         return code;
     }
@@ -1498,7 +1502,7 @@ mod tests {
         }
         fn switch_to(&mut self, slot: u32) -> Result<SwitchOutcome> {
             if self.fail_switch {
-                return Err(crate::errors::CcswError::switch("boom"));
+                return Err(crate::errors::AgentsVibeError::switch("boom"));
             }
             self.switches.push(slot);
             let from = match &self.current {
@@ -1889,7 +1893,7 @@ mod tests {
         assert_eq!(json["number"], "3", "number is a string");
         assert_eq!(
             quarantined.human(),
-            "Account-3 (c@x) quarantined: invalid_grant. Log in with it and run 'ccsw add --slot 3' to recover."
+            "Account-3 (c@x) quarantined: invalid_grant. Log in with it and run 'agents-vibe add --slot 3' to recover."
         );
         let back = Event::AccountUnquarantined {
             number: 3,
@@ -2126,7 +2130,7 @@ mod tests {
             no_switch_reason(&events),
             Some((
                 "no-active-account".into(),
-                "log in and run 'ccsw add' first".into()
+                "log in and run 'agents-vibe add' first".into()
             ))
         );
         fixture.fake.current = CurrentAccount::Unmanaged {
@@ -2841,7 +2845,7 @@ mod tests {
             2
         );
         let args = AutoArgs::try_parse_from(argv(&[
-            "ccsw auto",
+            "agents-vibe auto",
             "--interval",
             "1",
             "--cooldown",
@@ -2860,14 +2864,14 @@ mod tests {
         assert_eq!(merged.strategy, "consume-first");
         assert!(!merged.include_api_key_accounts);
         assert_eq!(
-            AutoArgs::try_parse_from(argv(&["ccsw auto", "--include-api-key-accounts"]))
+            AutoArgs::try_parse_from(argv(&["agents-vibe auto", "--include-api-key-accounts"]))
                 .unwrap()
                 .overrides()
                 .include_api_key_accounts,
             Some(true)
         );
         assert_eq!(
-            AutoArgs::try_parse_from(argv(&["ccsw auto"]))
+            AutoArgs::try_parse_from(argv(&["agents-vibe auto"]))
                 .unwrap()
                 .overrides()
                 .include_api_key_accounts,

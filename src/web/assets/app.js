@@ -39,12 +39,12 @@
   let operationTimer;
 
   // Store only the pending request ID here. Keep credentials out of Web Storage.
-  try { state.pending = sessionStorage.getItem("ccsw-operation"); } catch {}
+  try { state.pending = sessionStorage.getItem("agents-vibe-operation"); } catch {}
   function setPending(id) {
     state.pending = id;
     try {
-      if (id) sessionStorage.setItem("ccsw-operation", id);
-      else sessionStorage.removeItem("ccsw-operation");
+      if (id) sessionStorage.setItem("agents-vibe-operation", id);
+      else sessionStorage.removeItem("agents-vibe-operation");
     } catch {}
   }
 
@@ -59,7 +59,7 @@
   async function request(path, method = "GET", body) {
     const headers = { Accept: "application/json" };
     if (body !== undefined) headers["Content-Type"] = "application/json";
-    if (method !== "GET" && state.session) headers["X-CCSW-CSRF"] = state.session.csrfToken;
+    if (method !== "GET" && state.session) headers["X-AGENTS-VIBE-CSRF"] = state.session.csrfToken;
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 10000);
     try {
@@ -291,7 +291,7 @@
       return '<article class="active-card dither-card" data-provider="' + provider + '">' + title +
         '<div class="active-identity"><h2>' + (unmanaged ? "Save this login first" : "No active account") +
         '</h2></div><p class="card-empty">' + (unmanaged
-          ? "Run ccsw add on the host to save the current login before switching remotely."
+          ? "Run agents-vibe add on the host to save the current login before switching remotely."
           : "Choose a saved account below, or add a login from the host.") + "</p></article>";
     }
     const key = "active-" + provider + "-" + account.slot;
@@ -343,10 +343,10 @@
       state.sort === "headroom" ? usageRank(a) - usageRank(b) || a.slot - b.slot : a.slot - b.slot);
     replaceRegion("#account-rows", accounts.length ? accounts.map(row).join("") :
       '<tr><td class="empty empty-row" colspan="5">' + (snapshot.accounts.length
-        ? "No accounts match this filter." : "No saved accounts. Run ccsw add on the host to get started.") + "</td></tr>");
+        ? "No accounts match this filter." : "No saved accounts. Run agents-vibe add on the host to get started.") + "</td></tr>");
     $("#result-count").textContent = accounts.length + " of " + snapshot.accounts.length + " accounts · quota used";
     const note = snapshot.unmanaged.length
-      ? "An unmanaged login is active. Save it with ccsw add on the host before switching that provider."
+      ? "An unmanaged login is active. Save it with agents-vibe add on the host before switching that provider."
       : state.session.readOnly ? "Read-only console. Account changes are disabled by the host."
       : "Select an account to review the switch and its effect on this host.";
     replaceRegion("#account-notice", '<div class="recommendation healthy">' + icon("lock", true) +

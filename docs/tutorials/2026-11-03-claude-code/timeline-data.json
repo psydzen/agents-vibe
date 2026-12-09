@@ -55,7 +55,7 @@
     {
       "start": 0.0,
       "end": 5.5812,
-      "text": "Claude Code 有多个帐号，\n可以用 ccsw 保存登录、查看额度。",
+      "text": "Claude Code 有多个帐号，\n可以用 agents-vibe 保存登录、查看额度。",
       "spoken_text": "有多个 Claude Code 帐号，可以用 C C S W 保存登录，查看额度。",
       "speech_duration": 4.542416666666667
     },
@@ -83,7 +83,7 @@
     {
       "start": 18.5812,
       "end": 24.0264,
-      "text": "第一个帐号已经登录后，\n在另一个终端执行 ccsw add claude。",
+      "text": "第一个帐号已经登录后，\n在另一个终端执行 agents-vibe add claude。",
       "spoken_text": "第一个帐号已经登录后，在另一个终端执行画面上的保存命令。",
       "speech_duration": 3.591083333333333
     },
@@ -132,7 +132,7 @@
     {
       "start": 64.0264,
       "end": 69.0264,
-      "text": "登录完成，\n再执行一次 ccsw add claude。",
+      "text": "登录完成，\n再执行一次 agents-vibe add claude。",
       "spoken_text": "登录完成，再执行一次保存命令。",
       "speech_duration": 2.0813333333333333
     },
@@ -146,7 +146,7 @@
     {
       "start": 74.0264,
       "end": 78.0264,
-      "text": "现在输入 ccsw，打开帐号面板。",
+      "text": "现在输入 agents-vibe，打开帐号面板。",
       "spoken_text": "现在输入 C C S W，打开帐号面板。",
       "speech_duration": 2.6192083333333334
     },
@@ -167,7 +167,7 @@
     {
       "start": 88.0264,
       "end": 93.0264,
-      "text": "也可以直接用 ccsw switch，\n后面跟列表里的帐号编号。",
+      "text": "也可以直接用 agents-vibe switch，\n后面跟列表里的帐号编号。",
       "spoken_text": "也可以直接用切换命令，后面跟列表里的帐号编号。",
       "speech_duration": 3.6057083333333333
     },
@@ -251,14 +251,14 @@
     {
       "start": 148.449,
       "end": 153.449,
-      "text": "顺便说一下，ccsw 也支持 Codex。",
+      "text": "顺便说一下，agents-vibe 也支持 Codex。",
       "spoken_text": "顺便说一下，C C S W 也支持 Codex。",
       "speech_duration": 2.8807916666666666
     },
     {
       "start": 153.449,
       "end": 158.6238,
-      "text": "已有登录用 ccsw add codex 保存，\n切换方式一样。",
+      "text": "已有登录用 agents-vibe add codex 保存，\n切换方式一样。",
       "spoken_text": "已有的 Codex 登录，用画面上的命令保存，切换方式一样。",
       "speech_duration": 3.6934583333333335
     },

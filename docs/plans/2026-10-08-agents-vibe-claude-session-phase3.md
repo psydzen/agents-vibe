@@ -6,7 +6,7 @@ Architecture: retain the common session command and sharing code. Keep profile c
 
 Tech stack: Rust, serde, the existing private file and Keychain helpers, filesystem-only test fixtures and fake child executables.
 
-Spec: `docs/specs/2026-10-07-ccsw-claude-provider-design.md`, sections 4–6 and 10.
+Spec: `docs/specs/2026-10-07-agents-vibe-claude-provider-design.md`, sections 4–6 and 10.
 
 ## Global constraints
 

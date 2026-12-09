@@ -1,6 +1,6 @@
 # Changelog
 
-All notable changes to `ccsw` are recorded here. The format follows
+All notable changes to `agents-vibe` are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## v0.9.5 — 2026-10-12
@@ -57,7 +57,7 @@ All notable changes to `ccsw` are recorded here. The format follows
 
 ### Added
 
-- `ccsw serve`: an embedded remote console for account quota, details, usage
+- `agents-vibe serve`: an embedded remote console for account quota, details, usage
   refresh, and guarded Codex or Claude switches. It supports loopback, a
   verified local Tailscale address, or an explicit HTTPS origin behind
   Tailscale Serve. One-use pairing, expiring browser sessions, read-only mode,
@@ -126,7 +126,7 @@ All notable changes to `ccsw` are recorded here. The format follows
 
 ### Added
 
-- `ccsw import --from-cswap [DIR] [--retire] [--json]` reads a claude-swap store
+- `agents-vibe import --from-cswap [DIR] [--retire] [--json]` reads a claude-swap store
   directly — the roster in `sequence.json`, each account's credentials from the
   macOS Keychain (service `claude-swap`) or its base64 `.enc` file, and the
   `.claude.json` snapshot — and imports it through the regular importer, so
@@ -134,7 +134,7 @@ All notable changes to `ccsw` are recorded here. The format follows
   DIR defaults to claude-swap's location on the platform (`~/.claude-swap-backup`;
   `$XDG_DATA_HOME/claude-swap` on Linux). Reads are `.enc`-wins, as in claude-swap.
   `--retire` renames the store to `<dir>.migrated-<stamp>` after a successful run
-  (every account it held is in ccsw by then), so a leftover claude-swap finds no
+  (every account it held is in agents-vibe by then), so a leftover claude-swap finds no
   accounts to refresh. Exit 2 means there was nothing to import (no store, an
   empty roster, or an already-migrated store); `--json` prints the report — also
   for file and stdin imports — for scripts such as the Token Beats desktop app,
@@ -151,9 +151,9 @@ All notable changes to `ccsw` are recorded here. The format follows
 
 ### Added
 
-- `ccsw list --fetch-all` measures every stale or due account in one pass instead
+- `agents-vibe list --fetch-all` measures every stale or due account in one pass instead
   of the active account plus a single candidate, for collectors that poll the
-  whole roster on a timer (for example `ccsw list claude --json --fetch-all` every
+  whole roster on a timer (for example `agents-vibe list claude --json --fetch-all` every
   ten minutes). Fresh rows are still served from the cache, and backoff,
   Retry-After and dead-token gates still apply, so each account stays inside its
   poll budget. The flag belongs to `list` only.
@@ -199,7 +199,7 @@ All notable changes to `ccsw` are recorded here. The format follows
 ### Changed
 
 - Claude usage requests identify as the installed Claude Code
-  (`claude-cli/<version> (external, cli) ccsw/<version>`), the only client
+  (`claude-cli/<version> (external, cli) agents-vibe/<version>`), the only client
   Anthropic lists the grants for. The version is read from the `claude`
   executable's install layout (native installer, Homebrew cask or npm) without
   starting it; `FALLBACK_CLI_VERSION` in `src/claude/usage.rs` stands in
@@ -209,15 +209,15 @@ All notable changes to `ccsw` are recorded here. The format follows
 
 ### Added
 
-- Export and import both providers. The `.ccsw` envelope is version 2: every
+- Export and import both providers. The `.agents-vibe` envelope is version 2: every
   account carries `provider`, `activeByProvider` records each provider's active
   slot and Claude credentials are the stored slot file. The active Claude login
   is exported from the live backend when it matches, and session-profile
   rotations are folded into the slot first.
-- Import `cswap` exports (`swapVersion` without a ccsw marker): accounts become
+- Import `cswap` exports (`swapVersion` without a agents-vibe marker): accounts become
   Claude Code accounts, `config.oauthAccount` is kept, a bare `sk-ant-api…`
   credential becomes a managed key and emails take the lowercase Claude identity.
-- Version-1 `.ccsw` files still import as Codex accounts.
+- Version-1 `.agents-vibe` files still import as Codex accounts.
 
 ### Changed
 
@@ -260,11 +260,11 @@ All notable changes to `ccsw` are recorded here. The format follows
 
 ### Changed
 
-- `ccsw auto` now switches Claude Code accounts. Codex auto-switch is withdrawn: a
+- `agents-vibe auto` now switches Claude Code accounts. Codex auto-switch is withdrawn: a
   Codex session keeps the account it started with until it restarts (the app-server daemon
   loads `auth.json` once and re-reads it only for the account it already holds), so an
-  automatic switch could never reach the session that hit the limit. `ccsw auto` on a
-  roster without a Claude Code account, and `ccsw auto codex`, exit 1 with an explanation.
+  automatic switch could never reach the session that hit the limit. `agents-vibe auto` on a
+  roster without a Claude Code account, and `agents-vibe auto codex`, exit 1 with an explanation.
 - `auto --json` events are `schemaVersion: 2` and carry `provider: "claude"`.
 - The TUI auto view shows the Claude Code active card and candidates; the `Go live`
   confirmation names Claude Code. Without a Claude Code account the view shows a notice
@@ -287,41 +287,41 @@ All notable changes to `ccsw` are recorded here. The format follows
 
 ### Changed
 
-- Use `ccsw` as the project, crate, binary, and release archive name.
-- Use `~/.ccsw` for the store, `ccsw.log` for logs, and `.ccsw-shared.json` for
+- Use `agents-vibe` as the project, crate, binary, and release archive name.
+- Use `~/.agents-vibe` for the store, `agents-vibe.log` for logs, and `.agents-vibe-shared.json` for
   session sharing manifests. Existing installations require a manual move.
-- Use the `CCSW_*` prefix for environment variables.
-- Use `.ccsw` for export file examples and `ccswVersion` in export metadata.
+- Use the `AGENTS_VIBE_*` prefix for environment variables.
+- Use `.agents-vibe` for export file examples and `agentsVibeVersion` in export metadata.
   Existing export files can still be imported.
-- Move the repository to `https://github.com/newbdez33/ccsw`.
+- Move the repository to `https://github.com/psydzen/agents-vibe`.
 
 ## v0.3.0 — 2026-10-08
 
 ### Added
 
 - Claude Code accounts share the roster and the global slot numbers with Codex accounts.
-  `ccsw add` captures the current Codex and Claude Code logins; `ccsw add claude`
-  and `ccsw add codex` capture one.
+  `agents-vibe add` captures the current Codex and Claude Code logins; `agents-vibe add claude`
+  and `agents-vibe add codex` capture one.
 - `add-token` recognises Anthropic setup-tokens (`sk-ant-oat…`) and API keys
   (`sk-ant-api…`).
-- `ccsw switch <slot>` works across providers; `ccsw switch claude` and
-  `ccsw switch codex` rotate within one provider.
+- `agents-vibe switch <slot>` works across providers; `agents-vibe switch claude` and
+  `agents-vibe switch codex` rotate within one provider.
 - `list` prints a Codex block and a Claude block, and `status` reports the active
   account of each provider.
 - The dashboard, switch and watch screens show a `codex` section and a `claude` section,
   and Claude cards add a `$$` extra-usage spend row.
 - The outgoing Claude login is backed up under `backups/claude/` before a switch.
-- `CCSW_KEYCHAIN=off` limits Claude credential access to the file backend.
+- `AGENTS_VIBE_KEYCHAIN=off` limits Claude credential access to the file backend.
 
 ### Changed
 
 - `--json` output is `schemaVersion: 2`: rows and switch references carry `provider`,
   and `active` is a per-provider map on `list` and `status`.
 - `codex` and `claude` are reserved alias names. An existing alias named `codex` or
-  `claude` can no longer be reached with `ccsw switch <alias>`, because those words
+  `claude` can no longer be reached with `agents-vibe switch <alias>`, because those words
   now select a provider; switch to that account by its slot number or email instead.
-- A bare `ccsw add` captures the Claude Code login as well as the Codex one. Once the
-  store holds accounts of both providers, a bare `ccsw switch` needs a `codex` or
+- A bare `agents-vibe add` captures the Claude Code login as well as the Codex one. Once the
+  store holds accounts of both providers, a bare `agents-vibe switch` needs a `codex` or
   `claude` selector.
 - `sequence.json` records carry `provider`, and the roster records `activeByProvider`.
 
@@ -381,7 +381,7 @@ macOS (Apple silicon and Intel), Linux (x86_64) and Windows (x86_64).
   `account-quarantined`, `sleep`, `error`), `--threshold`, `--interval`, `--cooldown`,
   `--model`, `--include-api-key-accounts`, `--strategy best|consume-first`,
   `--dry-run`, `--debug`.
-- Settings in `settings.json` via `ccsw config list|get|set|unset|path`.
+- Settings in `settings.json` via `agents-vibe config list|get|set|unset|path`.
 - State (`lastSwitchAt/To/From`, quarantine) in `autoswitch_state.json`.
 
 ### Session mode
@@ -393,12 +393,12 @@ macOS (Apple silicon and Intel), Linux (x86_64) and Windows (x86_64).
 
 ### Export / import
 
-- `.ccsw` envelope (`export <path>|-`, `--account`, `--full` accepted), `import`
+- `.agents-vibe` envelope (`export <path>|-`, `--account`, `--full` accepted), `import`
   with identity matching, `--force`, dead-token auto-replace and the `Done:` summary.
 
 ### TUI
 
-- `ccsw` / `ccsw tui` / `ccsw watch`: dashboard, switch, watch and auto
+- `agents-vibe` / `agents-vibe tui` / `agents-vibe watch`: dashboard, switch, watch and auto
   screens, modals, toasts, dark and light themes (`ctrl+t`, persisted as `ui.theme`).
 
 ### Codex mechanics
@@ -411,16 +411,16 @@ macOS (Apple silicon and Intel), Linux (x86_64) and Windows (x86_64).
   as `auth.json.bak.<nanos>` (three kept), writes the target atomically, and restarts
   the Codex app-server daemon when one is running.
 - Usage from `GET https://chatgpt.com/backend-api/wham/usage`, refresh through
-  `POST https://auth.openai.com/oauth/token`; `CCSW_USAGE_URL` and
-  `CCSW_TOKEN_URL` override them for tests.
-- Rotating log `ccsw.log` (1 MiB, three backups) in the backup root, created on
+  `POST https://auth.openai.com/oauth/token`; `AGENTS_VIBE_USAGE_URL` and
+  `AGENTS_VIBE_TOKEN_URL` override them for tests.
+- Rotating log `agents-vibe.log` (1 MiB, three backups) in the backup root, created on
   the first record; `--debug` mirrors records to stderr.
 
 ### Deviations from cswap in v0.1
 
-Documented in `docs/specs/2026-09-29-ccsw-design.md` (§2, §9):
+Documented in `docs/specs/2026-09-29-agents-vibe-design.md` (§2, §9):
 
-- `menubar` exits 1 (`The menu bar is not available in ccsw.`); `unclaimed` is not
+- `menubar` exits 1 (`The menu bar is not available in agents-vibe.`); `unclaimed` is not
   provided (no forensic stash of foreign credentials); `upgrade` / `update` print
   reinstall guidance only.
 - JSON `usage.credits` (`{"balance","unlimited"}`) replaces cswap's `spend`; the
@@ -437,5 +437,5 @@ Documented in `docs/specs/2026-09-29-ccsw-design.md` (§2, §9):
   `soonest-reset` strategy.
 - No macOS Keychain, `~/.claude.json`, Claude Code lock protocol, process detection
   (`Running instances:`) or passive update notice.
-- The store lives in `~/.ccsw` on every platform (`CCSW_HOME` override), not in
+- The store lives in `~/.agents-vibe` on every platform (`AGENTS_VIBE_HOME` override), not in
   cswap's XDG split.

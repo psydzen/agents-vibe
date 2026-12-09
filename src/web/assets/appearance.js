@@ -4,8 +4,8 @@
   const root = document.documentElement;
   const system = matchMedia("(prefers-color-scheme: dark)");
   const settings = {
-    theme: { key: "ccsw-theme", values: ["bitmap", "paper"], fallback: "bitmap" },
-    colorMode: { key: "ccsw-color-mode", values: ["system", "light", "dark"], fallback: "system" }
+    theme: { key: "agents-vibe-theme", values: ["bitmap", "paper"], fallback: "bitmap" },
+    colorMode: { key: "agents-vibe-color-mode", values: ["system", "light", "dark"], fallback: "system" }
   };
   const preferences = {};
 

@@ -1,14 +1,14 @@
-# ccsw `import --from-cswap` + musl release target — Implementation Plan
+# agents-vibe `import --from-cswap` + musl release target — Implementation Plan
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** `ccsw import --from-cswap [DIR] [--retire] [--json]` reads a claude-swap store (roster, Keychain or base64 credential backups, config backups) straight into the ccsw roster, and the release matrix gains a static `x86_64-unknown-linux-musl` build; shipped as **v0.8.0**.
+**Goal:** `agents-vibe import --from-cswap [DIR] [--retire] [--json]` reads a claude-swap store (roster, Keychain or base64 credential backups, config backups) straight into the agents-vibe roster, and the release matrix gains a static `x86_64-unknown-linux-musl` build; shipped as **v0.8.0**.
 
 **Architecture:** A new `cswap_store` module turns a claude-swap store directory into the in-memory shape of a cswap export envelope (`version: 1`, `swapVersion`, `accounts[]`), so the existing `transfer::import_accounts` path (identity dedupe, slot allocation, Codex untouched) does the writing. `ImportSource` gains a `CswapStore` variant; `import_cmd` adds retire-on-success, a distinct exit code for "nothing to import", and a `--json` report for the desktop app. Keychain reads go through the existing `SecurityCli` trait so unit tests use the `Fake` recorder.
 
 **Tech Stack:** Rust 2024 edition (toolchain stable), serde_json, base64 crate (check `Cargo.toml` — add `base64 = "0.22"` if absent), tempfile (dev-dep, already used), GitHub Actions release workflow.
 
-**Spec:** `token-beats` repo, `docs/desktop/specs/ccsw-engine.spec.md` § "ccsw side". The desktop plan (`token-beats/docs/plans/2026-10-10-desktop-ccsw-engine.md`) consumes the CLI contract defined here.
+**Spec:** `token-beats` repo, `docs/desktop/specs/agents-vibe-engine.spec.md` § "agents-vibe side". The desktop plan (`token-beats/docs/plans/2026-10-10-desktop-agents-vibe-engine.md`) consumes the CLI contract defined here.
 
 ## Global Constraints
 
@@ -25,7 +25,7 @@
 1. **A store whose `.enc` file is not valid base64 or not JSON** — the account must be skipped with a notice naming the slot, the rest imported, exit 0. (Task 1 test `a_corrupt_enc_file_skips_that_account_only`.)
 2. **macOS with the Keychain locked** (`security` exits 36) — fall back to the `.enc` file for that slot; no item and no file → skipped with a notice, never an abort. (Task 1 test `keychain_failure_falls_back_to_the_enc_file`.)
 3. **Running `import --from-cswap --retire` twice** — the second run finds the renamed directory, prints nothing-to-import, exits 2, and does not rename anything again. (Task 2 test `a_second_run_after_retire_exits_2`.)
-4. **An account already present in ccsw** (same provider+email+org) — without `--force` the existing slot wins and the importer reports it as `skipped`. The store is retired only when `imported ≥ 1`: everything skipped → exit 0, `imported: 0`, `skipped: n`, nothing renamed. (Task 2 test `all_accounts_already_present_imports_nothing_and_keeps_the_store`.)
+4. **An account already present in agents-vibe** (same provider+email+org) — without `--force` the existing slot wins and the importer reports it as `skipped`. The store is retired only when `imported ≥ 1`: everything skipped → exit 0, `imported: 0`, `skipped: n`, nothing renamed. (Task 2 test `all_accounts_already_present_imports_nothing_and_keeps_the_store`.)
 5. **An email containing characters unsafe for a file name** — claude-swap used the raw email in file and Keychain names; the reader must use the exact `email` string from `sequence.json`, not a normalized one, when building the `.enc` path and the Keychain account. (Task 1 test `file_and_keychain_names_use_the_raw_email`.)
 
 ---
@@ -39,7 +39,7 @@
 - Test: unit tests inside `src/cswap_store.rs`
 
 **Interfaces:**
-- Consumes: `crate::claude::keychain::{Keychain, SecurityCli}` (`Keychain::new(&dyn SecurityCli)`, `get_password(service, account) -> Result<Option<String>, KeychainError>` — `src/claude/keychain.rs:38-51`); `crate::paths::user_home()` (`pub(crate) fn user_home() -> Option<PathBuf>`, `src/paths.rs:7`); `crate::errors::{CcswError, Result}` (`CcswError::transfer(msg)`); `crate::transfer::platform_name()` (make it `pub` if it is `pub(crate)` — it is `pub fn platform_name()` at `transfer.rs:120`).
+- Consumes: `crate::claude::keychain::{Keychain, SecurityCli}` (`Keychain::new(&dyn SecurityCli)`, `get_password(service, account) -> Result<Option<String>, KeychainError>` — `src/claude/keychain.rs:38-51`); `crate::paths::user_home()` (`pub(crate) fn user_home() -> Option<PathBuf>`, `src/paths.rs:7`); `crate::errors::{AgentsVibeError, Result}` (`AgentsVibeError::transfer(msg)`); `crate::transfer::platform_name()` (make it `pub` if it is `pub(crate)` — it is `pub fn platform_name()` at `transfer.rs:120`).
 - Produces:
   ```rust
   pub const KEYCHAIN_SERVICE: &str = "claude-swap";
@@ -256,8 +256,8 @@ Prepend to `src/cswap_store.rs` (above the test module):
 
 ```rust
 //! Read a claude-swap store directly, as the shape of a cswap export, so
-//! `import --from-cswap` can reuse the bundle importer (ccsw-engine spec,
-//! "ccsw side"). Layout from claude-swap 0.25.0: `sequence.json` holds the
+//! `import --from-cswap` can reuse the bundle importer (agents-vibe-engine spec,
+//! "agents-vibe side"). Layout from claude-swap 0.25.0: `sequence.json` holds the
 //! roster; per-account credentials are a Keychain item (macOS, service
 //! `claude-swap`, account `account-{n}-{email}`) with a base64 `.enc` file
 //! fallback (`credentials/.creds-{n}-{email}.enc`, the only backend off
@@ -271,7 +271,7 @@ use base64::Engine as _;
 use serde_json::{Map, Value, json};
 
 use crate::claude::keychain::{Keychain, SecurityCli};
-use crate::errors::{CcswError, Result};
+use crate::errors::{AgentsVibeError, Result};
 use crate::paths::user_home;
 use crate::transfer::platform_name;
 
@@ -332,12 +332,12 @@ fn retired_sibling_exists(dir: &Path) -> bool {
 fn read_roster(dir: &Path) -> Result<Map<String, Value>> {
     let path = dir.join(ROSTER);
     let text = fs::read_to_string(&path).map_err(|err| {
-        CcswError::transfer(format!("could not read {}: {err}", path.display()))
+        AgentsVibeError::transfer(format!("could not read {}: {err}", path.display()))
     })?;
     match serde_json::from_str::<Value>(&text) {
         Ok(Value::Object(map)) => Ok(map),
-        Ok(_) => Err(CcswError::transfer(format!("{} is not a JSON object", path.display()))),
-        Err(err) => Err(CcswError::transfer(format!("{} is not valid JSON: {err}", path.display()))),
+        Ok(_) => Err(AgentsVibeError::transfer(format!("{} is not a JSON object", path.display()))),
+        Err(err) => Err(AgentsVibeError::transfer(format!("{} is not valid JSON: {err}", path.display()))),
     }
 }
 
@@ -370,7 +370,7 @@ pub struct StoreEnvelope {
 }
 
 /// Build the envelope. `use_keychain` is `paths.keychain_enabled` (macOS
-/// with `CCSW_KEYCHAIN` not off): the Keychain item is tried first and the
+/// with `AGENTS_VIBE_KEYCHAIN` not off): the Keychain item is tried first and the
 /// `.enc` file is the fallback; off macOS only the file is read.
 pub fn envelope(dir: &Path, security: &dyn SecurityCli, use_keychain: bool) -> Result<StoreEnvelope> {
     let roster = read_roster(dir)?;
@@ -391,7 +391,7 @@ pub fn envelope(dir: &Path, security: &dyn SecurityCli, use_keychain: bool) -> R
             Ok(Some(value)) => value,
             Ok(None) => {
                 notices.push(format!(
-                    "Skipping Account-{slot} ({email}): no stored credentials — add it again with: ccsw add claude"
+                    "Skipping Account-{slot} ({email}): no stored credentials — add it again with: agents-vibe add claude"
                 ));
                 continue;
             }
@@ -482,12 +482,12 @@ pub fn retire(dir: &Path) -> Result<PathBuf> {
         .to_string();
     let mut name = dir
         .file_name()
-        .ok_or_else(|| CcswError::transfer("store path has no directory name"))?
+        .ok_or_else(|| AgentsVibeError::transfer("store path has no directory name"))?
         .to_os_string();
     name.push(format!("{RETIRED_MARK}{stamp}"));
     let target = dir.with_file_name(name);
     fs::rename(dir, &target).map_err(|err| {
-        CcswError::transfer(format!(
+        AgentsVibeError::transfer(format!(
             "could not retire {} → {}: {err}",
             dir.display(),
             target.display()
@@ -662,7 +662,7 @@ Add `base64 = "0.22"` under `[dev-dependencies]` too if the test crate cannot se
 - [ ] **Step 2: Run the tests to verify they fail**
 
 Run: `cargo test --test cli_transfer from_cswap`
-Expected: FAIL — `ccsw: error: unrecognized arguments: --from-cswap` (status 2 from the parser, and the `--json` runs fail the same way).
+Expected: FAIL — `agents-vibe: error: unrecognized arguments: --from-cswap` (status 2 from the parser, and the `--json` runs fail the same way).
 
 - [ ] **Step 3: Implement the source, options and exit codes**
 
@@ -796,13 +796,13 @@ In `read_source`, add the variant:
                 printer::error(notice);
             }
             if store.readable == 0 {
-                return Err(CcswError::transfer(format!(
+                return Err(AgentsVibeError::transfer(format!(
                     "no readable credentials in {}",
                     dir.display()
                 )));
             }
             serde_json::to_vec(&store.envelope)
-                .map_err(|err| CcswError::transfer(format!("could not encode the store: {err}")))
+                .map_err(|err| AgentsVibeError::transfer(format!("could not encode the store: {err}")))
         }
 ```
 
@@ -850,8 +850,8 @@ Import `json!` and `Value` at the top of `transfer.rs` if not already imported (
    ```
    and widen the `--json` check: `if opts.json && !is(|c| matches!(c, List | Status | Switch | SwitchTo(_) | Import(_)))` with the message `"--json can only be used with 'list', 'status', 'switch', or 'import'"` (update the existing test string at line ~570).
 5. Help text (line ~381): change the import line to
-   `  ccsw import <path> [--force]     import accounts (a .ccsw / .cswap export)` and add
-   `  ccsw import --from-cswap [DIR] [--retire]`
+   `  agents-vibe import <path> [--force]     import accounts (a .agents-vibe / .cswap export)` and add
+   `  agents-vibe import --from-cswap [DIR] [--retire]`
    `                                  import a claude-swap store directly (default DIR: the platform's claude-swap location); --retire renames it afterwards`
    plus option lines under `options:`:
    ```
@@ -918,11 +918,11 @@ git commit -m "feat(import): --from-cswap reads a claude-swap store, --retire re
 **Files:**
 - Modify: `.github/workflows/release.yml:17-33` (matrix + toolchain step)
 - Modify: `README.md` (Install section line ~32-40; import paragraph line ~281; command list line ~273)
-- Modify: `CHANGELOG.md` (new top entry), `handover.md` (status bullet + current workspace line), `Cargo.toml:3`, `Cargo.lock` (package `ccsw` version)
+- Modify: `CHANGELOG.md` (new top entry), `handover.md` (status bullet + current workspace line), `Cargo.toml:3`, `Cargo.lock` (package `agents-vibe` version)
 - Modify: `src/claude/usage.rs:26` only if `claude --version` on the release machine differs from `FALLBACK_CLI_VERSION`
 
 **Interfaces:**
-- Produces: release assets `ccsw-v0.8.0-x86_64-unknown-linux-musl.tar.gz` (new) alongside the four existing ones, all listed in `SHA256SUMS`.
+- Produces: release assets `agents-vibe-v0.8.0-x86_64-unknown-linux-musl.tar.gz` (new) alongside the four existing ones, all listed in `SHA256SUMS`.
 
 - [ ] **Step 1: Add the musl target to the matrix**
 
@@ -941,7 +941,7 @@ Add a step before the build step (bash on every OS, no-op elsewhere):
         run: sudo apt-get update && sudo apt-get install -y musl-tools
 ```
 
-The existing `dtolnay/rust-toolchain@stable` step already receives `targets: ${{ matrix.target }}`, so `rustup target add` is covered. The Package step's `*)` branch already handles the new target (tar.gz with `ccsw` inside).
+The existing `dtolnay/rust-toolchain@stable` step already receives `targets: ${{ matrix.target }}`, so `rustup target add` is covered. The Package step's `*)` branch already handles the new target (tar.gz with `agents-vibe` inside).
 
 - [ ] **Step 2: Prove the musl build locally**
 
@@ -949,20 +949,20 @@ Run (macOS host): `rustup target add x86_64-unknown-linux-musl && cargo build --
 Expected: on macOS this needs a musl cross linker and may fail at link time; if so, run the check in Docker instead:
 ```bash
 docker run --rm --platform linux/amd64 -v "$PWD":/src -w /src rust:1.88-slim bash -c \
-  'apt-get update >/dev/null && apt-get install -y -q musl-tools >/dev/null && rustup target add x86_64-unknown-linux-musl && cargo build --release --locked --target x86_64-unknown-linux-musl && file target/x86_64-unknown-linux-musl/release/ccsw && ./target/x86_64-unknown-linux-musl/release/ccsw --version'
+  'apt-get update >/dev/null && apt-get install -y -q musl-tools >/dev/null && rustup target add x86_64-unknown-linux-musl && cargo build --release --locked --target x86_64-unknown-linux-musl && file target/x86_64-unknown-linux-musl/release/agents-vibe && ./target/x86_64-unknown-linux-musl/release/agents-vibe --version'
 ```
-Expected: `statically linked` in the `file` output and `ccsw 0.8.0`. (Use a Rust image at or above the toolchain floor named in README "Rust 1.88 or newer".)
+Expected: `statically linked` in the `file` output and `agents-vibe 0.8.0`. (Use a Rust image at or above the toolchain floor named in README "Rust 1.88 or newer".)
 
 - [ ] **Step 3: Docs + version**
 
-- `Cargo.toml` `version = "0.8.0"`; `Cargo.lock` package `ccsw` version `0.8.0` (edit the two lines, or run `cargo update -p ccsw --offline`).
+- `Cargo.toml` `version = "0.8.0"`; `Cargo.lock` package `agents-vibe` version `0.8.0` (edit the two lines, or run `cargo update -p agents-vibe --offline`).
 - `CHANGELOG.md`, above `## v0.7.5 — 2026-10-09`:
   ```markdown
   ## v0.8.0 — 2026-10-10
 
   ### Added
 
-  - `ccsw import --from-cswap [DIR] [--retire] [--json]` reads a claude-swap store
+  - `agents-vibe import --from-cswap [DIR] [--retire] [--json]` reads a claude-swap store
     directly — the roster in `sequence.json`, each account's credentials from the
     macOS Keychain (service `claude-swap`) or its base64 `.enc` file, and the
     `.claude.json` snapshot — and imports it through the regular importer. DIR
@@ -975,7 +975,7 @@ Expected: `statically linked` in the `file` output and `ccsw 0.8.0`. (Use a Rust
   - A static `x86_64-unknown-linux-musl` release archive, for hosts whose glibc is
     older than the builder's (WSL distributions).
   ```
-- `README.md`: Install section — mention the musl archive ("Linux x86_64 (glibc, and a static musl build)"); command list line 273 → `ccsw import backup.ccsw [--force] / ccsw import --from-cswap [DIR] [--retire]`; after the import paragraph (line ~285) add two sentences: "`ccsw import --from-cswap` reads a claude-swap store in place (no export needed): the roster from `sequence.json`, credentials from the macOS Keychain or the `.enc` files, configs from `configs/`. Add `--retire` to rename the store afterwards so cswap cannot keep refreshing the same tokens; `--json` prints the report."
+- `README.md`: Install section — mention the musl archive ("Linux x86_64 (glibc, and a static musl build)"); command list line 273 → `agents-vibe import backup.agents-vibe [--force] / agents-vibe import --from-cswap [DIR] [--retire]`; after the import paragraph (line ~285) add two sentences: "`agents-vibe import --from-cswap` reads a claude-swap store in place (no export needed): the roster from `sequence.json`, credentials from the macOS Keychain or the `.enc` files, configs from `configs/`. Add `--retire` to rename the store afterwards so cswap cannot keep refreshing the same tokens; `--json` prints the report."
 - `handover.md`: add a status bullet in the style of the existing ones (`import --from-cswap` + musl, PR number, 版本 `v0.8.0`, 发版清单核对 result for `FALLBACK_CLI_VERSION`), and set 当前工作区/分支 to `.worktrees/import-from-cswap` / `newbdez33/import-from-cswap`.
 - Release checklist: run `claude --version`; if it differs from `FALLBACK_CLI_VERSION` in `src/claude/usage.rs:26`, update the constant and the test fixture that asserts it (`rg -n '2\.1\.295' src tests`).
 
@@ -991,15 +991,15 @@ git commit -m "chore(release): v0.8.0 — import --from-cswap, musl release targ
 
 ```bash
 git push -u origin newbdez33/import-from-cswap
-gh pr create --repo newbdez33/ccsw --base main --head newbdez33/import-from-cswap \
+gh pr create --repo psydzen/agents-vibe --base main --head newbdez33/import-from-cswap \
   --title "feat(import): --from-cswap reads a claude-swap store; musl release target (v0.8.0)" \
   --body-file - <<'EOF'
 (summarize Tasks 1–3; list the exit-code and --json contract from "Global Constraints"; note the desktop app depends on it)
 EOF
 # after review + green CI:
-gh pr merge <n> --repo newbdez33/ccsw --squash
+gh pr merge <n> --repo psydzen/agents-vibe --squash
 git fetch origin && git tag -a v0.8.0 -m "$(git log -1 --format=%s origin/main)" origin/main && git push origin v0.8.0
-gh run watch --repo newbdez33/ccsw $(gh run list --repo newbdez33/ccsw --workflow release.yml --limit 1 --json databaseId -q '.[0].databaseId')
-gh release view v0.8.0 --repo newbdez33/ccsw --json assets -q '.assets[].name'   # expect 5 archives + SHA256SUMS
+gh run watch --repo psydzen/agents-vibe $(gh run list --repo psydzen/agents-vibe --workflow release.yml --limit 1 --json databaseId -q '.[0].databaseId')
+gh release view v0.8.0 --repo psydzen/agents-vibe --json assets -q '.assets[].name'   # expect 5 archives + SHA256SUMS
 ```
-Expected: `ccsw-v0.8.0-x86_64-unknown-linux-musl.tar.gz` is among the assets. No AI attribution footer in the commit or PR body.
+Expected: `agents-vibe-v0.8.0-x86_64-unknown-linux-musl.tar.gz` is among the assets. No AI attribution footer in the commit or PR body.

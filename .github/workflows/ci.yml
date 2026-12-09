@@ -40,7 +40,7 @@ jobs:
       - name: static + runs
         run: |
           set -euo pipefail
-          BIN=target/x86_64-unknown-linux-musl/release/ccsw
+          BIN=target/x86_64-unknown-linux-musl/release/agents-vibe
           # Rust's musl target links static-pie executables.
           file "$BIN" | grep -qE 'static(ally|-pie) linked'
           "$BIN" --version

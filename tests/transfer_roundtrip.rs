@@ -1,4 +1,4 @@
-//! Export / import through the library functions in `ccsw::transfer`, against
+//! Export / import through the library functions in `agents_vibe::transfer`, against
 //! temp stores (no binary needed).
 
 use std::collections::BTreeMap;
@@ -9,14 +9,14 @@ use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use serde_json::{Value, json};
 
-use ccsw::codex::auth::AuthJson;
-use ccsw::errors::CcswError;
-use ccsw::model::{AccountKind, AccountRecord, Identity, Roster, now_unix, parse_iso};
-use ccsw::paths::Paths;
-use ccsw::provider::Provider;
-use ccsw::store::usage_store::{FetchRecord, UsageStore};
-use ccsw::store::{Store, credentials, roster};
-use ccsw::transfer::{
+use agents_vibe::codex::auth::AuthJson;
+use agents_vibe::errors::AgentsVibeError;
+use agents_vibe::model::{AccountKind, AccountRecord, Identity, Roster, now_unix, parse_iso};
+use agents_vibe::paths::Paths;
+use agents_vibe::provider::Provider;
+use agents_vibe::store::usage_store::{FetchRecord, UsageStore};
+use agents_vibe::store::{Store, credentials, roster};
+use agents_vibe::transfer::{
     ExportTarget, ImportOptions, ImportReport, ImportSource, export_accounts, export_cmd,
     import_accounts, import_cmd, platform_name,
 };
@@ -180,7 +180,7 @@ fn envelope(accounts: Vec<Value>, active: Option<u32>) -> Value {
     })
 }
 
-fn import_value(fx: &Fx, value: &Value, force: bool) -> Result<ImportReport, CcswError> {
+fn import_value(fx: &Fx, value: &Value, force: bool) -> Result<ImportReport, AgentsVibeError> {
     let path = fx.root.join("in.cswitch");
     fs::write(&path, value.to_string()).unwrap();
     import_accounts(&fx.paths, ImportSource::File(path), force)
@@ -223,7 +223,7 @@ fn export_bulk_writes_the_envelope_file() {
         use std::os::unix::fs::PermissionsExt;
         fs::set_permissions(&out_dir, fs::Permissions::from_mode(0o755)).unwrap();
     }
-    let path = out_dir.join("backup.ccsw");
+    let path = out_dir.join("backup.agents-vibe");
 
     let report = export_accounts(&fx.paths, ExportTarget::File(path.clone()), None, false).unwrap();
     assert_eq!(report.written, 3);
@@ -245,8 +245,8 @@ fn export_bulk_writes_the_envelope_file() {
     assert!(value["exportedAt"].as_str().unwrap().ends_with('Z'));
     assert_eq!(value["exportedFrom"], platform_name());
     assert!(["macos", "linux", "wsl", "windows", "unknown"].contains(&platform_name()));
-    assert_eq!(value["ccswVersion"], ccsw::VERSION);
-    assert_eq!(value["swapVersion"], ccsw::VERSION);
+    assert_eq!(value["agentsVibeVersion"], agents_vibe::VERSION);
+    assert_eq!(value["swapVersion"], agents_vibe::VERSION);
     assert_eq!(value["encrypted"], false);
     assert_eq!(value["activeAccountNumber"], 3);
     assert_eq!(value["activeByProvider"], json!({"codex": 3}));
@@ -309,7 +309,7 @@ fn export_active_uses_the_snapshot_unless_the_live_login_matches() {
     let export = |fx: &Fx| {
         export_accounts(
             &fx.paths,
-            ExportTarget::File(fx.root.join("b.ccsw")),
+            ExportTarget::File(fx.root.join("b.agents-vibe")),
             None,
             false,
         )
@@ -351,14 +351,14 @@ fn export_skips_slots_without_stored_credentials() {
     ro.set_active(Some(2));
     roster::write(&fx.paths, &ro).unwrap();
 
-    let path = fx.root.join("b.ccsw");
+    let path = fx.root.join("b.agents-vibe");
     let report = export_accounts(&fx.paths, ExportTarget::File(path.clone()), None, false).unwrap();
     assert_eq!(report.written, 1);
     assert_eq!(report.skipped, vec![2]);
     assert_eq!(
         report.notices,
         vec![
-            "Skipping Account-2 (b@example.com): no stored credentials — re-add with: ccsw add --slot 2".to_string(),
+            "Skipping Account-2 (b@example.com): no stored credentials — re-add with: agents-vibe add --slot 2".to_string(),
             format!("Exported 1 account(s) to {}", path.display()),
         ]
     );
@@ -375,13 +375,13 @@ fn export_with_every_slot_skipped_is_a_transfer_error() {
     let fx = fixture();
     let mut ro = Roster::empty();
     add(&fx, &mut ro, 1, record("a@example.com", "acct-a"), None);
-    let path = fx.root.join("b.ccsw");
+    let path = fx.root.join("b.agents-vibe");
     let err =
         export_accounts(&fx.paths, ExportTarget::File(path.clone()), None, false).unwrap_err();
     assert_eq!(err.type_name(), "TransferError");
     assert_eq!(
         err.to_string(),
-        "no exportable accounts — all managed slots are missing stored credentials. Re-add with: ccsw add --slot <number>"
+        "no exportable accounts — all managed slots are missing stored credentials. Re-add with: agents-vibe add --slot <number>"
     );
     assert!(!path.exists());
 }
@@ -389,7 +389,7 @@ fn export_with_every_slot_skipped_is_a_transfer_error() {
 #[test]
 fn export_without_accounts_is_a_transfer_error() {
     let fx = fixture();
-    let path = fx.root.join("b.ccsw");
+    let path = fx.root.join("b.agents-vibe");
     for prepared in [false, true] {
         if prepared {
             roster::write(&fx.paths, &Roster::empty()).unwrap();
@@ -399,7 +399,7 @@ fn export_without_accounts_is_a_transfer_error() {
         assert_eq!(err.type_name(), "TransferError");
         assert_eq!(
             err.to_string(),
-            "no accounts to export — run ccsw add first"
+            "no accounts to export — run agents-vibe add first"
         );
     }
     assert!(!path.exists());
@@ -409,7 +409,7 @@ fn export_without_accounts_is_a_transfer_error() {
 fn export_one_account_by_number_alias_or_email() {
     let fx = fixture();
     seed_three(&fx);
-    let path = fx.root.join("one.ccsw");
+    let path = fx.root.join("one.agents-vibe");
     for id in ["1", "dev", "DEV", "a@example.com"] {
         // `--full` is accepted and changes nothing.
         let report =
@@ -455,7 +455,7 @@ fn export_one_account_without_credentials_is_a_hard_error() {
     add(&fx, &mut ro, 2, record("b@example.com", "acct-b"), None);
     let err = export_accounts(
         &fx.paths,
-        ExportTarget::File(fx.root.join("b.ccsw")),
+        ExportTarget::File(fx.root.join("b.agents-vibe")),
         Some("2"),
         false,
     )
@@ -554,7 +554,7 @@ fn write_claude_live(fx: &Fx, creds: &Value, config: &Value) {
 fn export_carries_both_providers() {
     let fx = fixture();
     seed_mixed(&fx);
-    let path = fx.root.join("mixed.ccsw");
+    let path = fx.root.join("mixed.agents-vibe");
     let report = export_accounts(&fx.paths, ExportTarget::File(path.clone()), None, false).unwrap();
     assert_eq!(report.written, 3);
     assert_eq!(
@@ -612,7 +612,7 @@ fn export_claude_active_prefers_the_live_login_only_when_it_matches() {
     let export = |fx: &Fx| {
         export_accounts(
             &fx.paths,
-            ExportTarget::File(fx.root.join("b.ccsw")),
+            ExportTarget::File(fx.root.join("b.agents-vibe")),
             None,
             false,
         )
@@ -704,7 +704,7 @@ fn export_folds_a_newer_session_profile_token_into_a_claude_slot() {
 
     let report = export_accounts(
         &fx.paths,
-        ExportTarget::File(fx.root.join("b.ccsw")),
+        ExportTarget::File(fx.root.join("b.agents-vibe")),
         Some("2"),
         false,
     )
@@ -724,7 +724,7 @@ fn export_folds_a_newer_session_profile_token_into_a_claude_slot() {
 fn import_round_trips_an_export_into_an_empty_store() {
     let source = fixture();
     seed_three(&source);
-    let path = source.root.join("backup.ccsw");
+    let path = source.root.join("backup.agents-vibe");
     export_accounts(&source.paths, ExportTarget::File(path.clone()), None, false).unwrap();
 
     let target = fixture();
@@ -1039,7 +1039,7 @@ fn import_validates_the_envelope_before_writing_anything() {
         ),
         (
             json!({"version": 1, "encrypted": true, "accounts": [1]}),
-            "encrypted exports are not supported in this version — decrypt before piping (e.g. gpg -d backup.gpg | ccsw import -)",
+            "encrypted exports are not supported in this version — decrypt before piping (e.g. gpg -d backup.gpg | agents-vibe import -)",
         ),
         (
             json!({"version": 1, "accounts": []}),
@@ -1157,14 +1157,14 @@ fn import_validates_the_envelope_before_writing_anything() {
         "a rejected import writes nothing"
     );
 
-    let missing = fx.root.join("missing.ccsw");
+    let missing = fx.root.join("missing.agents-vibe");
     let err = import_accounts(&fx.paths, ImportSource::File(missing.clone()), false).unwrap_err();
     assert_eq!(err.type_name(), "TransferError");
     assert_eq!(
         err.to_string(),
         format!("import file not found: {}", missing.display())
     );
-    let bad = fx.root.join("bad.ccsw");
+    let bad = fx.root.join("bad.agents-vibe");
     fs::write(&bad, "{nope").unwrap();
     let err = import_accounts(&fx.paths, ImportSource::File(bad), false).unwrap_err();
     assert!(
@@ -1249,7 +1249,7 @@ fn import_notes_when_the_live_login_slot_was_written() {
         vec![
             "Imported a@example.com → slot 4",
             "Done: 1 imported, 0 overwritten, 0 skipped",
-            "Note: a@example.com is your current live login — activate the imported credentials with: ccsw switch 4 --force",
+            "Note: a@example.com is your current live login — activate the imported credentials with: agents-vibe switch 4 --force",
         ]
     );
     // A second import skips the slot: nothing written, no note.
@@ -1267,7 +1267,7 @@ fn import_notes_when_the_live_login_slot_was_written() {
     let report = import_value(&fx, &envelope(vec![e], None), false).unwrap();
     assert_eq!(
         report.notices.last().unwrap(),
-        "Note: api-key-1@token.local is your current live login — activate the imported credentials with: ccsw switch 1 --force"
+        "Note: api-key-1@token.local is your current live login — activate the imported credentials with: agents-vibe switch 1 --force"
     );
     assert!(roster_of(&fx).record(1).unwrap().is_api_key());
 }
@@ -1368,7 +1368,7 @@ fn import_seeds_the_active_slot_only_when_unset() {
 #[test]
 fn cmd_wrappers_map_results_to_exit_codes() {
     let fx = fixture();
-    let path = fx.root.join("x.ccsw");
+    let path = fx.root.join("x.agents-vibe");
     let path_str = path.to_str().unwrap();
     assert_eq!(
         export_cmd(&fx.paths, path_str, None, false),
@@ -1394,7 +1394,7 @@ fn cmd_wrappers_map_results_to_exit_codes() {
         0
     );
     assert_eq!(roster_of(&target).sequence, vec![1, 2, 3]);
-    let missing = target.root.join("missing.ccsw");
+    let missing = target.root.join("missing.agents-vibe");
     assert_eq!(
         import_cmd(
             &target.paths,
@@ -1443,7 +1443,7 @@ fn sessions_marker_count(fx: &Fx) -> usize {
                 .filter(|e| {
                     e.file_name()
                         .to_string_lossy()
-                        .ends_with(".ccsw-stale-credentials")
+                        .ends_with(".agents-vibe-stale-credentials")
                 })
                 .count()
         })
@@ -1454,7 +1454,7 @@ fn sessions_marker_count(fx: &Fx) -> usize {
 fn import_round_trips_a_mixed_export() {
     let source = fixture();
     seed_mixed(&source);
-    let path = source.root.join("mixed.ccsw");
+    let path = source.root.join("mixed.agents-vibe");
     export_accounts(&source.paths, ExportTarget::File(path.clone()), None, false).unwrap();
 
     let target = fixture();
@@ -1587,8 +1587,8 @@ fn import_reads_a_cswap_export() {
 }
 
 #[test]
-fn import_keeps_v1_ccsw_envelopes_codex_and_defaults_v2_providers() {
-    // A v1 ccsw file always carries `swapVersion` too; the ccsw marker wins.
+fn import_keeps_v1_agents_vibe_envelopes_codex_and_defaults_v2_providers() {
+    // A v1 agents-vibe file always carries `swapVersion` too; the agents-vibe marker wins.
     let fx = fixture();
     let v1 = envelope(
         vec![entry(
@@ -1604,7 +1604,7 @@ fn import_keeps_v1_ccsw_envelopes_codex_and_defaults_v2_providers() {
     assert_eq!(roster_of(&fx).record(1).unwrap().provider, Provider::Codex);
     assert_eq!(roster_of(&fx).active_account_number, Some(1));
 
-    // An explicit `provider` in a v1 file is honoured (ccsw never wrote one).
+    // An explicit `provider` in a v1 file is honoured (agents-vibe never wrote one).
     let fx = fixture();
     let v1 = envelope(
         vec![json!({
@@ -1770,7 +1770,7 @@ fn import_force_on_a_claude_slot_marks_its_profile_stale() {
     let report = import_value(&fx, &env, true).unwrap();
     assert_eq!(
         report.notices[0],
-        "Warning: c@example.com (slot 2) has a live session-mode instance; its session profile keeps the pre-import credentials until it is restarted via 'ccsw run'."
+        "Warning: c@example.com (slot 2) has a live session-mode instance; its session profile keeps the pre-import credentials until it is restarted via 'agents-vibe run'."
     );
     assert_eq!(report.notices[1], "Overwrote c@example.com (slot 2)");
     assert_eq!(
@@ -1814,7 +1814,7 @@ fn import_notes_a_written_claude_live_login() {
     let report = import_value(&fx, &value, false).unwrap();
     assert_eq!(
         report.notices.last().unwrap(),
-        "Note: c@example.com is your current live login — activate the imported credentials with: ccsw switch 7 --force"
+        "Note: c@example.com is your current live login — activate the imported credentials with: agents-vibe switch 7 --force"
     );
     // Both providers' live logins can be noted in one run.
     write_live(&fx, &chatgpt_auth("a@example.com", "acct-a", "rt-live"));

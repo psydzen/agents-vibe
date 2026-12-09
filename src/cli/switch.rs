@@ -71,7 +71,7 @@ fn finish(
         match switcher.list_snapshot(CollectMode::OnDemand) {
             Ok(Some(snapshot)) => print_lines(&list_lines(switcher, &snapshot, false)),
             _ => print_lines(&[Line::plain(
-                "  (usage display unavailable — run ccsw list to retry)",
+                "  (usage display unavailable — run agents-vibe list to retry)",
             )]),
         }
     }

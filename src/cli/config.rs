@@ -1,4 +1,4 @@
-//! `ccsw config` — a pre-dispatched verb with its own parser: `list` (the
+//! `agents-vibe config` — a pre-dispatched verb with its own parser: `list` (the
 //! default), `get KEY`, `set KEY VALUE`, `unset KEY`, `path`.
 //!
 //! The settings themselves live in `store::settings`; this file owns the
@@ -13,7 +13,7 @@ use clap::{Arg, ArgAction, ArgMatches, Command};
 use serde::Serialize;
 use serde_json::Value;
 
-use crate::errors::{CcswError, Result};
+use crate::errors::{AgentsVibeError, Result};
 use crate::model::SCHEMA_VERSION;
 use crate::paths::Paths;
 use crate::printer;
@@ -85,10 +85,10 @@ impl Action {
 
 fn command() -> Command {
     let key = || Arg::new("key").value_name("KEY").required(true);
-    Command::new("ccsw config")
-        .bin_name("ccsw config")
+    Command::new("agents-vibe config")
+        .bin_name("agents-vibe config")
         .no_binary_name(true)
-        .about("Read and edit ccsw settings (settings.json in the backup root).")
+        .about("Read and edit agents-vibe settings (settings.json in the backup root).")
         .after_help(epilog())
         .disable_help_subcommand(true)
         .arg(
@@ -139,11 +139,11 @@ fn epilog() -> String {
     }
     text.push_str(
         "\nExamples:\n  \
-         ccsw config                              # list effective settings\n  \
-         ccsw config get autoswitch.threshold\n  \
-         ccsw config set autoswitch.threshold 80\n  \
-         ccsw config unset autoswitch.threshold   # back to the default\n  \
-         ccsw config path                         # where settings.json lives",
+         agents-vibe config                              # list effective settings\n  \
+         agents-vibe config get autoswitch.threshold\n  \
+         agents-vibe config set autoswitch.threshold 80\n  \
+         agents-vibe config unset autoswitch.threshold   # back to the default\n  \
+         agents-vibe config path                         # where settings.json lives",
     );
     text
 }
@@ -310,7 +310,7 @@ struct ErrorBody {
 }
 
 impl ErrorPayload {
-    fn new(error: &CcswError) -> Self {
+    fn new(error: &AgentsVibeError) -> Self {
         Self {
             schema_version: SCHEMA_VERSION,
             error: ErrorBody {
@@ -357,7 +357,8 @@ mod tests {
 
     #[test]
     fn error_envelope_shape() {
-        let text = serde_json::to_string(&ErrorPayload::new(&CcswError::config("x"))).unwrap();
+        let text =
+            serde_json::to_string(&ErrorPayload::new(&AgentsVibeError::config("x"))).unwrap();
         assert_eq!(
             text,
             r#"{"schemaVersion":2,"error":{"type":"ConfigError","message":"x"}}"#

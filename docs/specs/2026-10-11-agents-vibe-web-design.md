@@ -1,13 +1,13 @@
-# ccsw remote console
+# agents-vibe remote console
 
-Status: implemented, 2026-10-11. `ccsw serve` embeds the approved interface.
+Status: implemented, 2026-10-11. `agents-vibe serve` embeds the approved interface.
 The original interactive design preview remains in `docs/previews/web/`.
 Production HTML and request handling live in `src/web/`; both interfaces use
 the same bitmap CSS, motion code, icons, and local font assets.
 
 ## Decision
 
-Add an opt-in `ccsw serve` command to the existing binary. Serve an embedded web
+Add an opt-in `agents-vibe serve` command to the existing binary. Serve an embedded web
 interface and a small authenticated API. Use the existing account, collection,
 and switch code. Support an explicit Tailscale IP bind and a loopback listener
 behind Tailscale Serve.
@@ -145,16 +145,16 @@ Opening another browser must not multiply upstream requests.
 
 ```bash
 # Loopback by default. The server prints a short-lived browser pairing secret.
-ccsw serve
+agents-vibe serve
 
 # Bind only to this host's Tailscale address.
-ccsw serve --bind 100.64.0.70:3000
+agents-vibe serve --bind 100.64.0.70:3000
 
 # Optional read-only console.
-ccsw serve --bind 100.64.0.70:3000 --read-only
+agents-vibe serve --bind 100.64.0.70:3000 --read-only
 
 # Optional private HTTPS proxy; configured by the operator.
-ccsw serve --external-origin https://host.example-tailnet.ts.net
+agents-vibe serve --external-origin https://host.example-tailnet.ts.net
 tailscale serve --bg 3000
 ```
 
@@ -273,7 +273,7 @@ Refresh, switching, and auto-switch controls simulate their effects. Reload or
 no live credentials. The connection view labels proposed commands explicitly.
 
 The static server is scoped to `docs/previews/web/` and listens at
-`http://100.64.0.70:8771/`. It runs in the Orca terminal named `ccsw web preview`.
+`http://100.64.0.70:8771/`. It runs in the Orca terminal named `agents-vibe web preview`.
 Keep that terminal running while reviewing. Stop it with Ctrl-C in that terminal.
 
 ```bash

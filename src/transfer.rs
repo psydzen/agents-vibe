@@ -1,8 +1,8 @@
-//! Export / import of managed accounts as a `.ccsw` envelope (spec §11;
+//! Export / import of managed accounts as a `.agents-vibe` envelope (spec §11;
 //! research notes `cswap-cli-contract.md` §13 and `cswap-model-autoswitch.md` §8).
 //!
 //! Export writes version 2 (both providers). Import reads version 2, the
-//! version-1 `.ccsw` files of earlier releases (every account Codex) and cswap
+//! version-1 `.agents-vibe` files of earlier releases (every account Codex) and cswap
 //! `.cswap` exports (every account Claude Code).
 //!
 //! Notices are printed to stderr as they happen, so a piped `export -` keeps
@@ -10,7 +10,6 @@
 //! tests.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::ffi::OsString;
 use std::fs;
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
@@ -24,7 +23,7 @@ use crate::claude::credentials::{
 use crate::claude::keychain::SystemSecurity;
 use crate::claude::live::{ClaudeLive, LiveLogin};
 use crate::codex::auth::{AuthJson, AuthKind};
-use crate::errors::{CcswError, Result};
+use crate::errors::{AgentsVibeError, Result};
 use crate::model::{AccountKind, AccountRecord, Identity, Roster, now_iso, now_unix};
 use crate::paths::Paths;
 use crate::printer;
@@ -93,7 +92,7 @@ struct Envelope {
     version: u64,
     exported_at: String,
     exported_from: &'static str,
-    ccsw_version: &'static str,
+    agents_vibe_version: &'static str,
     /// The same value under cswap's name, for readers that look for it.
     swap_version: &'static str,
     encrypted: bool,
@@ -211,7 +210,7 @@ fn print_report(report: &ImportReport, retired: Option<&Path>) {
 /// without readable credentials, count as skipped),
 /// [`EXIT_NOTHING_TO_IMPORT`] when there is no store to read, 1 on any
 /// error. `--retire` renames the store after any successful run: every
-/// account the store held is in ccsw by then, so nothing is lost and a
+/// account the store held is in agents-vibe by then, so nothing is lost and a
 /// leftover claude-swap finds no tokens to refresh.
 fn import_from_cswap_cmd(paths: &Paths, path: &str, opts: ImportOptions) -> i32 {
     use crate::cswap_store::{self, Probe};
@@ -221,7 +220,7 @@ fn import_from_cswap_cmd(paths: &Paths, path: &str, opts: ImportOptions) -> i32 
             None => {
                 return fail(
                     opts.json,
-                    &CcswError::config("could not determine the home directory"),
+                    &AgentsVibeError::config("could not determine the home directory"),
                 );
             }
         }
@@ -291,7 +290,7 @@ fn import_from_cswap_cmd(paths: &Paths, path: &str, opts: ImportOptions) -> i32 
 }
 
 /// Error → exit 1, as the standard `--json` error envelope or a stderr line.
-fn fail(json: bool, err: &CcswError) -> i32 {
+fn fail(json: bool, err: &AgentsVibeError) -> i32 {
     if json {
         print!(
             "{}",
@@ -342,12 +341,16 @@ pub fn export_accounts(
     let store = Store::open(paths.clone());
     let roster = roster::read(paths)?
         .filter(|roster| !roster.accounts.is_empty())
-        .ok_or_else(|| CcswError::transfer("no accounts to export — run ccsw add first"))?;
+        .ok_or_else(|| {
+            AgentsVibeError::transfer("no accounts to export — run agents-vibe add first")
+        })?;
     let slots = match account {
         Some(identifier) => vec![
             resolve_identifier(&roster, identifier)?
                 .filter(|slot| roster.record(*slot).is_some())
-                .ok_or_else(|| CcswError::transfer(format!("account not found: {identifier}")))?,
+                .ok_or_else(|| {
+                    AgentsVibeError::transfer(format!("account not found: {identifier}"))
+                })?,
         ],
         None => roster.sorted_slots(),
     };
@@ -389,7 +392,7 @@ pub fn export_accounts(
         )? {
             Some(value) => accounts.push(ExportedAccount::new(slot, record, value)),
             None if account.is_some() => {
-                return Err(CcswError::credential_read(format!(
+                return Err(AgentsVibeError::credential_read(format!(
                     "no backup credentials found for account {slot} ({})",
                     record.email
                 )));
@@ -398,7 +401,7 @@ pub fn export_accounts(
                 notice(
                     &mut notices,
                     format!(
-                        "Skipping Account-{slot} ({}): no stored credentials — re-add with: ccsw add --slot {slot}",
+                        "Skipping Account-{slot} ({}): no stored credentials — re-add with: agents-vibe add --slot {slot}",
                         record.email
                     ),
                 );
@@ -407,11 +410,11 @@ pub fn export_accounts(
         }
     }
     if accounts.is_empty() && skipped.is_empty() {
-        return Err(CcswError::transfer("no exportable accounts"));
+        return Err(AgentsVibeError::transfer("no exportable accounts"));
     }
     if accounts.is_empty() {
-        return Err(CcswError::transfer(
-            "no exportable accounts — all managed slots are missing stored credentials. Re-add with: ccsw add --slot <number>",
+        return Err(AgentsVibeError::transfer(
+            "no exportable accounts — all managed slots are missing stored credentials. Re-add with: agents-vibe add --slot <number>",
         ));
     }
 
@@ -424,7 +427,7 @@ pub fn export_accounts(
         version: FORMAT_VERSION,
         exported_at: now_iso(),
         exported_from: platform_name(),
-        ccsw_version: crate::VERSION,
+        agents_vibe_version: crate::VERSION,
         swap_version: crate::VERSION,
         encrypted: false,
         active_account_number: in_file(roster.active_for(Provider::Codex)),
@@ -433,7 +436,7 @@ pub fn export_accounts(
     };
     let written = envelope.accounts.len();
     let serialize_err = |err: serde_json::Error| {
-        CcswError::transfer(format!("could not serialize the export: {err}"))
+        AgentsVibeError::transfer(format!("could not serialize the export: {err}"))
     };
     let mut text = serde_json::to_string_pretty(&envelope).map_err(serialize_err)?;
     text.push('\n');
@@ -445,7 +448,9 @@ pub fn export_accounts(
             stdout
                 .write_all(text.as_bytes())
                 .and_then(|()| stdout.flush())
-                .map_err(|err| CcswError::transfer(format!("could not write to stdout: {err}")))?;
+                .map_err(|err| {
+                    AgentsVibeError::transfer(format!("could not write to stdout: {err}"))
+                })?;
         }
         ExportTarget::File(path) => {
             write_export_file(path, text.as_bytes())?;
@@ -513,39 +518,11 @@ fn export_credentials(
     }
 }
 
-/// `<path>.<pid>.tmp` beside the target, 0600, fsync, rename. The parent is a
-/// user directory, so its mode is left alone.
+/// Export into an existing directory via a private, exclusively created staging file.
 fn write_export_file(path: &Path, contents: &[u8]) -> Result<()> {
-    let mut tmp_name: OsString = path.as_os_str().to_os_string();
-    tmp_name.push(format!(".{}.tmp", std::process::id()));
-    let tmp = PathBuf::from(tmp_name);
-    let written = write_private(&tmp, contents).and_then(|()| fs::rename(&tmp, path));
-    if let Err(err) = written {
-        let _ = fs::remove_file(&tmp);
-        return Err(CcswError::transfer(format!(
-            "could not write {}: {err}",
-            path.display()
-        )));
-    }
-    Ok(())
-}
-
-fn write_private(path: &Path, contents: &[u8]) -> io::Result<()> {
-    let mut options = fs::OpenOptions::new();
-    options.write(true).create(true).truncate(true);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::OpenOptionsExt;
-        options.mode(0o600);
-    }
-    let mut file = options.open(path)?;
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        file.set_permissions(fs::Permissions::from_mode(0o600))?;
-    }
-    file.write_all(contents)?;
-    file.sync_all()
+    crate::fsutil::persist_private(path, contents).map_err(|err| {
+        AgentsVibeError::transfer(format!("could not write {}: {err}", path.display()))
+    })
 }
 
 /// Which writer produced the file, decided from the root object alone.
@@ -553,10 +530,10 @@ fn write_private(path: &Path, contents: &[u8]) -> io::Result<()> {
 enum Flavor {
     /// `version: 2` — `provider` per account (absent means Codex).
     V2,
-    /// `version: 1` with `ccswVersion` / `cswitchVersion`: accounts are Codex
-    /// unless an entry says otherwise (ccsw never wrote `provider` in v1).
-    CcswV1,
-    /// `version: 1` from cswap (`swapVersion`, no ccsw marker): accounts are
+    /// `version: 1` with `agentsVibeVersion` / `cswitchVersion`: accounts are Codex
+    /// unless an entry says otherwise (agents-vibe never wrote `provider` in v1).
+    AgentsVibeV1,
+    /// `version: 1` from cswap (`swapVersion`, no agents-vibe marker): accounts are
     /// Claude unless an entry says otherwise.
     Cswap,
 }
@@ -575,10 +552,10 @@ impl ParsedEnvelope {
         let number = match (self.flavor, provider) {
             (Flavor::V2, Provider::Codex) => mapped.or(self.active_account_number),
             (Flavor::V2, Provider::Claude) => mapped,
-            (Flavor::CcswV1, Provider::Codex) | (Flavor::Cswap, Provider::Claude) => {
+            (Flavor::AgentsVibeV1, Provider::Codex) | (Flavor::Cswap, Provider::Claude) => {
                 self.active_account_number
             }
-            (Flavor::CcswV1, Provider::Claude) | (Flavor::Cswap, Provider::Codex) => None,
+            (Flavor::AgentsVibeV1, Provider::Claude) | (Flavor::Cswap, Provider::Codex) => None,
         };
         number.filter(|n| *n > 0)
     }
@@ -664,7 +641,7 @@ pub fn import_accounts(paths: &Paths, source: ImportSource, force: bool) -> Resu
                     notice(
                         &mut report.notices,
                         format!(
-                            "Warning: {email} (slot {slot}) has a live session-mode instance; its session profile keeps the pre-import credentials until it is restarted via 'ccsw run'."
+                            "Warning: {email} (slot {slot}) has a live session-mode instance; its session profile keeps the pre-import credentials until it is restarted via 'agents-vibe run'."
                         ),
                     );
                 }
@@ -758,7 +735,7 @@ pub fn import_accounts(paths: &Paths, source: ImportSource, force: bool) -> Resu
             notice(
                 &mut report.notices,
                 format!(
-                    "Note: {} is your current live login — activate the imported credentials with: ccsw switch {slot} --force",
+                    "Note: {} is your current live login — activate the imported credentials with: agents-vibe switch {slot} --force",
                     record.email
                 ),
             );
@@ -779,29 +756,30 @@ fn read_source(paths: &Paths, source: &ImportSource) -> Result<(Vec<u8>, usize)>
                 printer::error(notice);
             }
             if store.readable == 0 {
-                return Err(CcswError::transfer(format!(
+                return Err(AgentsVibeError::transfer(format!(
                     "no readable credentials in {}",
                     dir.display()
                 )));
             }
             serde_json::to_vec(&store.envelope)
                 .map(|bytes| (bytes, store.skipped))
-                .map_err(|err| CcswError::transfer(format!("could not encode the store: {err}")))
+                .map_err(|err| {
+                    AgentsVibeError::transfer(format!("could not encode the store: {err}"))
+                })
         }
         ImportSource::Stdin => {
             let mut bytes = Vec::new();
             io::stdin()
                 .read_to_end(&mut bytes)
-                .map_err(|err| CcswError::transfer(format!("could not read stdin: {err}")))?;
+                .map_err(|err| AgentsVibeError::transfer(format!("could not read stdin: {err}")))?;
             Ok((bytes, 0))
         }
         ImportSource::File(path) => match fs::read(path) {
             Ok(bytes) => Ok((bytes, 0)),
-            Err(err) if err.kind() == io::ErrorKind::NotFound => Err(CcswError::transfer(format!(
-                "import file not found: {}",
-                path.display()
-            ))),
-            Err(err) => Err(CcswError::transfer(format!(
+            Err(err) if err.kind() == io::ErrorKind::NotFound => Err(AgentsVibeError::transfer(
+                format!("import file not found: {}", path.display()),
+            )),
+            Err(err) => Err(AgentsVibeError::transfer(format!(
                 "could not read {}: {err}",
                 path.display()
             ))),
@@ -810,39 +788,47 @@ fn read_source(paths: &Paths, source: &ImportSource) -> Result<(Vec<u8>, usize)>
 }
 
 fn parse_envelope(bytes: &[u8]) -> Result<ParsedEnvelope> {
-    let value: Value = serde_json::from_slice(bytes)
-        .map_err(|err| CcswError::transfer(format!("export file is not valid JSON: {err}")))?;
+    let value: Value = serde_json::from_slice(bytes).map_err(|err| {
+        AgentsVibeError::transfer(format!("export file is not valid JSON: {err}"))
+    })?;
     let Value::Object(root) = value else {
-        return Err(CcswError::transfer("export file must be a JSON object"));
+        return Err(AgentsVibeError::transfer(
+            "export file must be a JSON object",
+        ));
     };
     let version = root.get("version");
     let flavor = match version.and_then(Value::as_f64) {
         Some(2.0) => Flavor::V2,
         Some(1.0) => {
-            if root.contains_key("ccswVersion") || root.contains_key("cswitchVersion") {
-                Flavor::CcswV1
+            if root.contains_key("agentsVibeVersion")
+                || root.contains_key("ccswVersion")
+                || root.contains_key("cswitchVersion")
+            {
+                Flavor::AgentsVibeV1
             } else if root.contains_key("swapVersion") {
                 Flavor::Cswap
             } else {
-                Flavor::CcswV1
+                Flavor::AgentsVibeV1
             }
         }
         _ => {
-            return Err(CcswError::transfer(format!(
+            return Err(AgentsVibeError::transfer(format!(
                 "unsupported export version: {} (expected 1 or 2)",
                 python_repr(version)
             )));
         }
     };
     if root.get("encrypted") == Some(&Value::Bool(true)) {
-        return Err(CcswError::transfer(
-            "encrypted exports are not supported in this version — decrypt before piping (e.g. gpg -d backup.gpg | ccsw import -)",
+        return Err(AgentsVibeError::transfer(
+            "encrypted exports are not supported in this version — decrypt before piping (e.g. gpg -d backup.gpg | agents-vibe import -)",
         ));
     }
     let accounts = match root.get("accounts") {
         Some(Value::Array(list)) if !list.is_empty() => list.clone(),
         _ => {
-            return Err(CcswError::transfer("export file has no accounts to import"));
+            return Err(AgentsVibeError::transfer(
+                "export file has no accounts to import",
+            ));
         }
     };
     let active_by_provider = root
@@ -876,12 +862,14 @@ fn validate_entries(
     let mut aliases = BTreeSet::new();
     for item in raw {
         let Value::Object(entry) = item else {
-            return Err(CcswError::transfer("account entry must be a JSON object"));
+            return Err(AgentsVibeError::transfer(
+                "account entry must be a JSON object",
+            ));
         };
         let email = match entry.get("email") {
             Some(Value::String(email)) if is_valid_email(email) => email.clone(),
             other => {
-                return Err(CcswError::transfer(format!(
+                return Err(AgentsVibeError::transfer(format!(
                     "invalid or missing email in imported account: {}",
                     python_repr(other)
                 )));
@@ -889,11 +877,11 @@ fn validate_entries(
         };
         let provider = match entry.get("provider") {
             None | Some(Value::Null) => match flavor {
-                Flavor::V2 | Flavor::CcswV1 => Provider::Codex,
+                Flavor::V2 | Flavor::AgentsVibeV1 => Provider::Codex,
                 Flavor::Cswap => Provider::Claude,
             },
             Some(value) => serde_json::from_value::<Provider>(value.clone()).map_err(|_| {
-                CcswError::transfer(format!(
+                AgentsVibeError::transfer(format!(
                     "provider for {email} must be \"codex\" or \"claude\", got {}",
                     python_repr(Some(value))
                 ))
@@ -910,7 +898,7 @@ fn validate_entries(
             .and_then(|n| u32::try_from(n).ok())
             .filter(|n| *n >= 1)
             .ok_or_else(|| {
-                CcswError::transfer(format!(
+                AgentsVibeError::transfer(format!(
                     "invalid slot number in imported account ({email}): {}",
                     python_repr(entry.get("number"))
                 ))
@@ -919,7 +907,7 @@ fn validate_entries(
             match entry.get(field) {
                 None | Some(Value::Null) => Ok(None),
                 Some(Value::String(text)) => Ok(Some(text.clone())),
-                Some(other) => Err(CcswError::transfer(format!(
+                Some(other) => Err(AgentsVibeError::transfer(format!(
                     "{field} for {email} must be a string, got {}",
                     python_type_name(other)
                 ))),
@@ -931,13 +919,12 @@ fn validate_entries(
         let added = text_field("added")?
             .filter(|text| !text.is_empty())
             .unwrap_or_else(now_iso);
-        let mut alias =
-            match text_field("alias")? {
-                None => None,
-                Some(raw_alias) => Some(normalize_alias(&raw_alias).map_err(|err| {
-                    CcswError::transfer(format!("invalid alias for {email}: {err}"))
-                })?),
-            };
+        let mut alias = match text_field("alias")? {
+            None => None,
+            Some(raw_alias) => Some(normalize_alias(&raw_alias).map_err(|err| {
+                AgentsVibeError::transfer(format!("invalid alias for {email}: {err}"))
+            })?),
+        };
         let plan_type = text_field("planType")?.filter(|text| !text.is_empty());
         let flagged_api_key = entry.get("kind").and_then(Value::as_str) == Some("api_key");
 
@@ -956,7 +943,7 @@ fn validate_entries(
                     (auth.0, api_key)
                 }
                 _ => {
-                    return Err(CcswError::transfer(format!(
+                    return Err(AgentsVibeError::transfer(format!(
                         "credentials for {email} must be a JSON object"
                     )));
                 }
@@ -971,14 +958,14 @@ fn validate_entries(
             } else {
                 organization_uuid.as_str()
             };
-            return Err(CcswError::transfer(format!(
+            return Err(AgentsVibeError::transfer(format!(
                 "duplicate account in export: {email} (org={org})"
             )));
         }
         let identity = record.identity();
         if let Some(name) = alias.clone() {
             if !aliases.insert(name.clone()) {
-                return Err(CcswError::transfer(format!(
+                return Err(AgentsVibeError::transfer(format!(
                     "duplicate alias in export: {name}"
                 )));
             }
@@ -1006,7 +993,7 @@ fn validate_entries(
     Ok(entries)
 }
 
-/// cswap's and ccsw's Claude shapes: a bare `sk-ant-api…` string, a slot file
+/// cswap's and agents-vibe's Claude shapes: a bare `sk-ant-api…` string, a slot file
 /// (`oauthAccount` inside), or a cswap entry (`config.oauthAccount`). Only the
 /// login part is kept; an `oauthAccount` found nowhere is synthesized from the
 /// entry's own fields. Returns the slot-file object and whether it is a key.
@@ -1023,7 +1010,7 @@ fn claude_import_credentials(
             .filter(|value| value.is_object())
             .cloned(),
         Some(_) => {
-            return Err(CcswError::transfer(format!(
+            return Err(AgentsVibeError::transfer(format!(
                 "config for {email} must be a JSON object"
             )));
         }
@@ -1033,13 +1020,13 @@ fn claude_import_credentials(
             ClaudeCredential::managed_key(text)
         }
         Some(Value::String(_)) => {
-            return Err(CcswError::transfer(format!(
+            return Err(AgentsVibeError::transfer(format!(
                 "API-key credentials for {email} must be a raw sk-ant-api… string"
             )));
         }
         Some(value @ Value::Object(_)) => ClaudeCredential::from_value(value.clone()),
         _ => {
-            return Err(CcswError::transfer(format!(
+            return Err(AgentsVibeError::transfer(format!(
                 "credentials for {email} must be a JSON object"
             )));
         }
@@ -1050,13 +1037,13 @@ fn claude_import_credentials(
         .and_then(|map| map.remove(OAUTH_ACCOUNT_KEY))
         .filter(Value::is_object);
     if credential.kind() == CredentialKind::Unknown {
-        return Err(CcswError::transfer(format!(
+        return Err(AgentsVibeError::transfer(format!(
             "credentials for {email} hold no Claude login (expected claudeAiOauth or primaryApiKey)"
         )));
     }
     let is_api_key = credential.kind() == CredentialKind::ApiKey;
     if flagged_api_key && !is_api_key {
-        return Err(CcswError::transfer(format!(
+        return Err(AgentsVibeError::transfer(format!(
             "API-key credentials for {email} must be a raw sk-ant-api… string"
         )));
     }
@@ -1259,7 +1246,7 @@ mod tests {
         assert!(["macos", "linux", "wsl", "windows", "unknown"].contains(&platform_name()));
         let home = dirs::home_dir().unwrap();
         assert_eq!(expand_tilde("~"), home);
-        assert_eq!(expand_tilde("~/b.ccsw"), home.join("b.ccsw"));
+        assert_eq!(expand_tilde("~/b.agents-vibe"), home.join("b.agents-vibe"));
         assert_eq!(expand_tilde("~x/b"), PathBuf::from("~x/b"));
         assert_eq!(expand_tilde("/tmp/b"), PathBuf::from("/tmp/b"));
     }
@@ -1286,7 +1273,7 @@ mod tests {
     #[test]
     fn export_includes_claude_slots() {
         let (dir, store) = mixed_store();
-        let path = dir.path().join("out.ccsw");
+        let path = dir.path().join("out.agents-vibe");
         let report =
             export_accounts(&store.paths, ExportTarget::File(path.clone()), None, false).unwrap();
         assert_eq!(report.written, 2);
@@ -1307,7 +1294,7 @@ mod tests {
             json!({"claudeAiOauth": {"accessToken": "cat"}})
         );
 
-        let only_claude = dir.path().join("claude.ccsw");
+        let only_claude = dir.path().join("claude.agents-vibe");
         let report = export_accounts(
             &store.paths,
             ExportTarget::File(only_claude.clone()),
@@ -1322,7 +1309,7 @@ mod tests {
     #[test]
     fn export_file_is_private_and_leaves_no_temp() {
         let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("out.ccsw");
+        let path = dir.path().join("out.agents-vibe");
         write_export_file(&path, b"{}\n").unwrap();
         assert_eq!(fs::read_to_string(&path).unwrap(), "{}\n");
         assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 1);
@@ -1334,7 +1321,8 @@ mod tests {
                 0o600
             );
         }
-        let err = write_export_file(&dir.path().join("missing/out.ccsw"), b"{}").unwrap_err();
+        let err =
+            write_export_file(&dir.path().join("missing/out.agents-vibe"), b"{}").unwrap_err();
         assert_eq!(err.type_name(), "TransferError");
         assert!(err.to_string().starts_with("could not write "));
     }

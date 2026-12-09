@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 use fs4::{FileExt, TryLockError};
 use serde_json::Value;
 
-use crate::errors::{CcswError, Result};
+use crate::errors::{AgentsVibeError, Result};
 
 /// Write `contents` to `path` atomically: temp file in the same directory, fsync,
 /// rename. The file becomes 0600; with `private_parent` the directory becomes 0700.
@@ -25,6 +25,15 @@ pub fn atomic_write(path: &Path, contents: &[u8], private_parent: bool) -> io::R
     // Windows keeps the inherited ACL; the flag only has a POSIX meaning.
     #[cfg(not(unix))]
     let _ = private_parent;
+    persist_private(path, contents)
+}
+
+/// Write into an existing directory without changing its permissions.
+pub(crate) fn persist_private(path: &Path, contents: &[u8]) -> io::Result<()> {
+    let parent = path
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or(Path::new("."));
     let mut tmp = tempfile::NamedTempFile::new_in(parent)?;
     #[cfg(unix)]
     {
@@ -65,7 +74,11 @@ pub fn write_json_private(path: &Path, value: &Value) -> io::Result<()> {
 }
 
 /// Map an I/O failure on `path` to a domain error with the path in the message.
-pub fn io_error(kind: fn(String) -> CcswError, path: &Path, err: &io::Error) -> CcswError {
+pub fn io_error(
+    kind: fn(String) -> AgentsVibeError,
+    path: &Path,
+    err: &io::Error,
+) -> AgentsVibeError {
     kind(format!("{}: {err}", path.display()))
 }
 
@@ -82,7 +95,8 @@ impl FileLock {
 
     pub fn acquire(path: &Path, timeout: Duration) -> Result<Self> {
         if let Some(parent) = path.parent() {
-            fs::create_dir_all(parent).map_err(|err| io_error(CcswError::Lock, parent, &err))?;
+            fs::create_dir_all(parent)
+                .map_err(|err| io_error(AgentsVibeError::Lock, parent, &err))?;
             #[cfg(unix)]
             {
                 use std::os::unix::fs::PermissionsExt;
@@ -95,18 +109,18 @@ impl FileLock {
             .create(true)
             .truncate(false)
             .open(path)
-            .map_err(|err| io_error(CcswError::Lock, path, &err))?;
+            .map_err(|err| io_error(AgentsVibeError::Lock, path, &err))?;
         let started = Instant::now();
         loop {
             match <File as FileExt>::try_lock(&file) {
                 Ok(()) => break,
                 Err(TryLockError::WouldBlock) => {}
                 Err(TryLockError::Error(err)) => {
-                    return Err(io_error(CcswError::Lock, path, &err));
+                    return Err(io_error(AgentsVibeError::Lock, path, &err));
                 }
             }
             if started.elapsed() >= timeout {
-                return Err(CcswError::lock(
+                return Err(AgentsVibeError::lock(
                     "Failed to acquire lock - another instance may be running",
                 ));
             }

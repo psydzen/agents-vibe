@@ -209,7 +209,7 @@ fn authorize(app: &App, request: &mut Request) -> ApiResult<()> {
         .and_then(|token| app.auth.lock().expect("auth lock").session(&token))
         .ok_or_else(|| error(StatusCode::UNAUTHORIZED, "unauthorized"))?;
     if mutation {
-        let csrf = header_text(headers, "x-ccsw-csrf").unwrap_or_default();
+        let csrf = header_text(headers, "x-agents-vibe-csrf").unwrap_or_default();
         if !bool::from(csrf.as_bytes().ct_eq(session.csrf.as_bytes())) {
             return Err(error(StatusCode::FORBIDDEN, "forbidden"));
         }
@@ -301,7 +301,7 @@ async fn logout(State(app): State<Shared>, Extension(session): Extension<Session
     response.headers_mut().insert(
         header::SET_COOKIE,
         HeaderValue::from_str(&format!(
-            "ccsw_session=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0{secure}"
+            "agents_vibe_session=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0{secure}"
         ))
         .expect("static cookie"),
     );

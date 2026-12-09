@@ -45,7 +45,7 @@ jobs:
         run: |
           set -euo pipefail
           tag="${GITHUB_REF_NAME}"
-          name="ccsw-${tag}-${TARGET}"
+          name="agents-vibe-${tag}-${TARGET}"
           mkdir -p "dist/${name}"
           cp README.md LICENSE NOTICE CHANGELOG.md "dist/${name}/"
           # Keep README links usable in extracted archives.
@@ -54,11 +54,11 @@ jobs:
           cp docs/images/*.png "dist/${name}/docs/images/"
           case "$TARGET" in
             *windows*)
-              cp "target/${TARGET}/release/ccsw.exe" "dist/${name}/"
+              cp "target/${TARGET}/release/agents-vibe.exe" "dist/${name}/"
               (cd dist && 7z a -tzip "${name}.zip" "${name}" > /dev/null)
               ;;
             *)
-              cp "target/${TARGET}/release/ccsw" "dist/${name}/"
+              cp "target/${TARGET}/release/agents-vibe" "dist/${name}/"
               tar -C dist -czf "dist/${name}.tar.gz" "${name}"
               ;;
           esac

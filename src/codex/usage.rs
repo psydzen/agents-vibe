@@ -12,7 +12,7 @@ use reqwest::header::{HeaderMap, RETRY_AFTER};
 use serde_json::Value;
 use tracing::{debug, info, warn};
 
-use crate::errors::{CcswError, Result};
+use crate::errors::{AgentsVibeError, Result};
 use crate::model::{Credits, NormalizedUsage, ScopedWindow, WindowUsage, format_iso};
 use crate::usage_math::parse_reset;
 
@@ -37,9 +37,9 @@ pub fn user_agent() -> String {
     )
 }
 
-/// The usage endpoint, or the `CCSW_USAGE_URL` override (tests).
+/// The usage endpoint, or the `AGENTS_VIBE_USAGE_URL` override (tests).
 pub fn usage_url() -> String {
-    std::env::var("CCSW_USAGE_URL")
+    std::env::var("AGENTS_VIBE_USAGE_URL")
         .ok()
         .filter(|url| !url.trim().is_empty())
         .unwrap_or_else(|| USAGE_URL.to_string())
@@ -52,12 +52,12 @@ pub fn build_client(proxy: Option<&str>) -> Result<reqwest::Client> {
 
 /// HTTP client with the given user agent (30 s connect / 60 s total, rustls
 /// with the OS trust store plus bundled roots). Proxy: the argument, then
-/// `CCSW_PROXY`, then reqwest's own `HTTPS_PROXY`/`ALL_PROXY`/`NO_PROXY`
+/// `AGENTS_VIBE_PROXY`, then reqwest's own `HTTPS_PROXY`/`ALL_PROXY`/`NO_PROXY`
 /// handling.
 pub fn build_client_with_agent(proxy: Option<&str>, agent: &str) -> Result<reqwest::Client> {
     let proxy = proxy
         .map(str::to_string)
-        .or_else(|| std::env::var("CCSW_PROXY").ok())
+        .or_else(|| std::env::var("AGENTS_VIBE_PROXY").ok())
         .map(|url| url.trim().to_string())
         .filter(|url| !url.is_empty());
     let mut builder = reqwest::Client::builder()
@@ -67,7 +67,7 @@ pub fn build_client_with_agent(proxy: Option<&str>, agent: &str) -> Result<reqwe
         .timeout(Duration::from_secs(60));
     if let Some(url) = proxy {
         let proxy = reqwest::Proxy::all(&url).map_err(|err| {
-            CcswError::config(format!(
+            AgentsVibeError::config(format!(
                 "invalid proxy URL '{}': {err}",
                 mask_userinfo(&url)
             ))
@@ -76,7 +76,7 @@ pub fn build_client_with_agent(proxy: Option<&str>, agent: &str) -> Result<reqwe
     }
     builder
         .build()
-        .map_err(|err| CcswError::config(format!("could not build HTTP client: {err}")))
+        .map_err(|err| AgentsVibeError::config(format!("could not build HTTP client: {err}")))
 }
 
 /// `scheme://user:pass@host` → `scheme://***:***@host`, for messages and logs.

@@ -218,7 +218,7 @@ async fn pairing_origin_csrf_and_private_projection() {
             .header("Origin", &server.origin)
             .header("Cookie", &cookie);
         if let Some(token) = token {
-            request = request.header("X-CCSW-CSRF", token);
+            request = request.header("X-AGENTS-VIBE-CSRF", token);
         }
         assert_eq!(
             request.send().await.unwrap().status(),
@@ -231,7 +231,7 @@ async fn pairing_origin_csrf_and_private_projection() {
             .post(server.url("/api/v1/refresh"))
             .header("Origin", &server.origin)
             .header("Cookie", &cookie)
-            .header("X-CCSW-CSRF", &csrf)
+            .header("X-AGENTS-VIBE-CSRF", &csrf)
             .send()
             .await
             .unwrap()
@@ -269,7 +269,7 @@ async fn pairing_origin_csrf_and_private_projection() {
             .delete(server.url("/api/v1/session"))
             .header("Origin", &server.origin)
             .header("Cookie", &cookie)
-            .header("X-CCSW-CSRF", &csrf)
+            .header("X-AGENTS-VIBE-CSRF", &csrf)
             .send()
             .await
             .unwrap()
@@ -300,7 +300,7 @@ async fn read_only_scope_cannot_be_overridden_by_a_browser() {
             .post(server.url(route))
             .header("Cookie", &cookie)
             .header("Origin", &server.origin)
-            .header("X-CCSW-CSRF", &csrf)
+            .header("X-AGENTS-VIBE-CSRF", &csrf)
             .json(&json!({}))
             .send()
             .await
@@ -331,7 +331,7 @@ async fn switch_requests_are_guarded_and_idempotent() {
             .post(server.url("/api/v1/switches"))
             .header("Cookie", &cookie)
             .header("Origin", &server.origin)
-            .header("X-CCSW-CSRF", &csrf)
+            .header("X-AGENTS-VIBE-CSRF", &csrf)
             .json(&request)
             .send()
             .await
@@ -357,7 +357,7 @@ async fn switch_requests_are_guarded_and_idempotent() {
             .post(server.url("/api/v1/switches"))
             .header("Cookie", &cookie)
             .header("Origin", &server.origin)
-            .header("X-CCSW-CSRF", &csrf)
+            .header("X-AGENTS-VIBE-CSRF", &csrf)
             .json(&changed)
             .send()
             .await
@@ -372,7 +372,7 @@ async fn switch_requests_are_guarded_and_idempotent() {
             .post(server.url("/api/v1/switches"))
             .header("Cookie", &cookie)
             .header("Origin", &server.origin)
-            .header("X-CCSW-CSRF", &csrf)
+            .header("X-AGENTS-VIBE-CSRF", &csrf)
             .json(&changed)
             .send()
             .await
@@ -415,7 +415,7 @@ async fn switch_requests_are_guarded_and_idempotent() {
             .post(server.url("/api/v1/refresh"))
             .header("Cookie", &other_cookie)
             .header("Origin", &server.origin)
-            .header("X-CCSW-CSRF", &csrf)
+            .header("X-AGENTS-VIBE-CSRF", &csrf)
             .send()
             .await
             .unwrap()
@@ -432,21 +432,21 @@ async fn queued_switch_rechecks_the_roster_after_taking_the_store_lock() {
     let server = Console::start(&cli, false);
     let (cookie, csrf) = server.pair().await;
     let snapshot = server.snapshot(&cookie).await;
-    let paths = ccsw::paths::Paths::from_values(
-        Some(cli.ccsw_home.clone()),
+    let paths = agents_vibe::paths::Paths::from_values(
+        Some(cli.agents_vibe_home.clone()),
         Some(cli.codex_home.clone()),
         Some(cli.claude_home.clone()),
         cli.root.path(),
     )
     .unwrap();
-    let store = ccsw::store::Store::open(paths);
+    let store = agents_vibe::store::Store::open(paths);
     let lock = store.lock().unwrap();
     let response = server
         .client
         .post(server.url("/api/v1/switches"))
         .header("Cookie", &cookie)
         .header("Origin", &server.origin)
-        .header("X-CCSW-CSRF", &csrf)
+        .header("X-AGENTS-VIBE-CSRF", &csrf)
         .json(
             &json!({"slot":1,"provider":"codex","expectedRevision":snapshot["snapshot"]["revision"],
             "acknowledgeInterruption":true,"requestId":"queued-request-0001"}),
@@ -458,7 +458,8 @@ async fn queued_switch_rechecks_the_roster_after_taking_the_store_lock() {
     let mut roster = cli.roster();
     roster["accounts"]["1"]["disabled"] = json!(true);
     // Readers can inspect the roster before they wait for the store lock.
-    ccsw::fsutil::write_json_private(&cli.ccsw_home.join("sequence.json"), &roster).unwrap();
+    agents_vibe::fsutil::write_json_private(&cli.agents_vibe_home.join("sequence.json"), &roster)
+        .unwrap();
     drop(lock);
     let operation = server.operation(&cookie, "queued-request-0001").await;
     assert_eq!(operation["state"], "failed");
@@ -487,7 +488,7 @@ async fn daemon_restart_failure_is_partial_and_does_not_expose_raw_errors() {
         .post(server.url("/api/v1/switches"))
         .header("Cookie", &cookie)
         .header("Origin", &server.origin)
-        .header("X-CCSW-CSRF", &csrf)
+        .header("X-AGENTS-VIBE-CSRF", &csrf)
         .json(
             &json!({"slot":1,"provider":"codex","expectedRevision":snapshot["snapshot"]["revision"],
             "acknowledgeInterruption":true,"requestId":"partial-request-0001"}),
@@ -517,21 +518,21 @@ async fn an_external_switch_to_the_target_is_a_conflict_not_a_partial_write() {
     let server = Console::start(&cli, false);
     let (cookie, csrf) = server.pair().await;
     let snapshot = server.snapshot(&cookie).await;
-    let paths = ccsw::paths::Paths::from_values(
-        Some(cli.ccsw_home.clone()),
+    let paths = agents_vibe::paths::Paths::from_values(
+        Some(cli.agents_vibe_home.clone()),
         Some(cli.codex_home.clone()),
         Some(cli.claude_home.clone()),
         cli.root.path(),
     )
     .unwrap();
-    let store = ccsw::store::Store::open(paths);
+    let store = agents_vibe::store::Store::open(paths);
     let lock = store.lock().unwrap();
     let response = server
         .client
         .post(server.url("/api/v1/switches"))
         .header("Cookie", &cookie)
         .header("Origin", &server.origin)
-        .header("X-CCSW-CSRF", &csrf)
+        .header("X-AGENTS-VIBE-CSRF", &csrf)
         .json(
             &json!({"slot":1,"provider":"codex","expectedRevision":snapshot["snapshot"]["revision"],
             "acknowledgeInterruption":true,"requestId":"external-request-0001"}),
@@ -604,7 +605,7 @@ async fn browsers_share_one_refresh_and_one_provider_request() {
                 .post(server.url("/api/v1/refresh"))
                 .header("Cookie", cookie)
                 .header("Origin", &server.origin)
-                .header("X-CCSW-CSRF", csrf)
+                .header("X-AGENTS-VIBE-CSRF", csrf)
                 .send()
                 .await
                 .unwrap()

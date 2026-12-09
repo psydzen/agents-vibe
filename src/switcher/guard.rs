@@ -29,7 +29,7 @@ impl Switcher {
         let codex = AuthJson::read(&self.store.paths.live_auth_file())?;
         if let Some(live) = &codex {
             if live.kind() == AuthKind::Unknown {
-                return Err(CcswError::Conflict("login_unavailable"));
+                return Err(AgentsVibeError::Conflict("login_unavailable"));
             }
             let slot = self.slot_of_live(roster, live);
             actives.codex = slot;
@@ -39,7 +39,7 @@ impl Switcher {
         }
         let claude = ClaudeLive::new(&self.store.paths, &SystemSecurity).read()?;
         if claude.keychain_unavailable {
-            return Err(CcswError::Conflict("login_unavailable"));
+            return Err(AgentsVibeError::Conflict("login_unavailable"));
         }
         if claude.credential.is_some() {
             let slot = self.claude_slot_of_live(roster, &claude);
@@ -99,22 +99,22 @@ impl Switcher {
     ) -> Result<()> {
         let state = self.switch_state_locked(roster)?;
         if state.revision != guard.revision {
-            return Err(CcswError::Conflict("state_changed"));
+            return Err(AgentsVibeError::Conflict("state_changed"));
         }
         let record = roster
             .record(target)
-            .ok_or(CcswError::Conflict("state_changed"))?;
+            .ok_or(AgentsVibeError::Conflict("state_changed"))?;
         if record.provider != guard.provider {
-            return Err(CcswError::Conflict("state_changed"));
+            return Err(AgentsVibeError::Conflict("state_changed"));
         }
         if record.disabled {
-            return Err(CcswError::Conflict("account_disabled"));
+            return Err(AgentsVibeError::Conflict("account_disabled"));
         }
         if state.unmanaged.contains(&guard.provider) {
-            return Err(CcswError::Conflict("unmanaged_login"));
+            return Err(AgentsVibeError::Conflict("unmanaged_login"));
         }
         if guard.provider == Provider::Codex && !guard.acknowledge_interruption {
-            return Err(CcswError::Conflict("interruption_required"));
+            return Err(AgentsVibeError::Conflict("interruption_required"));
         }
         if guard.provider == Provider::Codex {
             self.store.paths.validate_credential_store()?;
@@ -128,7 +128,7 @@ impl Switcher {
         record: &AccountRecord,
     ) -> Result<()> {
         let raw = credentials::read(&self.store, target)?
-            .ok_or(CcswError::Conflict("credentials_unavailable"))?;
+            .ok_or(AgentsVibeError::Conflict("credentials_unavailable"))?;
         let (valid, expired, fingerprint) = match record.provider {
             Provider::Codex => {
                 let fingerprint = credentials::fingerprint(&raw);
@@ -166,13 +166,13 @@ impl Switcher {
                 )
             });
         if !valid {
-            return Err(CcswError::Conflict("credentials_unavailable"));
+            return Err(AgentsVibeError::Conflict("credentials_unavailable"));
         }
         if dead {
-            return Err(CcswError::Conflict("relogin_required"));
+            return Err(AgentsVibeError::Conflict("relogin_required"));
         }
         if expired {
-            return Err(CcswError::Conflict("token_expired"));
+            return Err(AgentsVibeError::Conflict("token_expired"));
         }
         Ok(())
     }

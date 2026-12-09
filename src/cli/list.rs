@@ -19,6 +19,29 @@ use crate::switcher::{
 };
 use crate::usage_math::{binding_pct, usage_rows};
 
+/// Launcher metadata only. Opening a menu must not read credentials or poll providers.
+pub fn roster_cmd() -> Result<i32> {
+    let paths = crate::paths::Paths::from_env()?;
+    let roster = crate::store::roster::read_or_empty(&paths)?;
+    let accounts: Vec<_> = roster
+        .sequence
+        .iter()
+        .filter_map(|&slot| {
+            let record = roster.record(slot)?;
+            if record.disabled || (record.provider == Provider::Claude && record.is_api_key()) {
+                return None;
+            }
+            Some(serde_json::json!({
+                "number": slot, "provider": record.provider, "email": record.email,
+                "alias": record.alias, "accountId": record.organization_uuid,
+                "tag": record.display_tag(),
+            }))
+        })
+        .collect();
+    println!("{}", serde_json::json!(accounts));
+    Ok(0)
+}
+
 /// `  <n>: <label> [<tag>] (active) (disabled)`.
 pub fn account_line(row: &AccountRow) -> Line {
     let record = &row.record;
@@ -392,7 +415,7 @@ fn first_run(switcher: &mut Switcher, json: bool) -> Result<i32> {
     };
     if declined {
         print_lines(&[Line::dimmed(
-            "Setup cancelled. You can run 'ccsw add' later.",
+            "Setup cancelled. You can run 'agents-vibe add' later.",
         )]);
         return Ok(0);
     }

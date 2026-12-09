@@ -1,10 +1,10 @@
-use ccsw::claude::credentials::{ClaudeCredential, OauthAccount, SlotFile};
-use ccsw::fsutil::{read_json, write_json_private};
-use ccsw::model::{AccountRecord, Roster};
-use ccsw::paths::Paths;
-use ccsw::provider::Provider;
-use ccsw::session::{ShareOptions, prepare_profile};
-use ccsw::store::{Store, credentials, roster};
+use agents_vibe::claude::credentials::{ClaudeCredential, OauthAccount, SlotFile};
+use agents_vibe::fsutil::{read_json, write_json_private};
+use agents_vibe::model::{AccountRecord, Roster};
+use agents_vibe::paths::Paths;
+use agents_vibe::provider::Provider;
+use agents_vibe::session::{ShareOptions, prepare_profile};
+use agents_vibe::store::{Store, credentials, roster};
 use serde_json::json;
 
 fn fixture() -> (tempfile::TempDir, Store, Roster) {
@@ -183,7 +183,7 @@ fn sharing_manifest_cannot_remove_a_path_outside_the_profile() {
     let outside = store.paths.sessions_dir().join("outside");
     std::os::unix::fs::symlink(dir.path().join("target"), &outside).unwrap();
     write_json_private(
-        &profile.join(".ccsw-shared.json"),
+        &profile.join(".agents-vibe-shared.json"),
         &json!({"items": ["../outside"]}),
     )
     .unwrap();
@@ -193,7 +193,7 @@ fn sharing_manifest_cannot_remove_a_path_outside_the_profile() {
 
 #[test]
 fn planning_a_launch_reserves_the_profile_until_launch_is_dropped() {
-    use ccsw::session::{HostEnv, RunTarget, plan_launch};
+    use agents_vibe::session::{HostEnv, RunTarget, plan_launch};
     let (dir, store, roster) = fixture();
     let host = HostEnv {
         claude: Some(dir.path().join("fake-claude")),
@@ -210,9 +210,9 @@ fn planning_a_launch_reserves_the_profile_until_launch_is_dropped() {
     )
     .unwrap();
     let profile = store.paths.session_dir(2, "session@example.com");
-    assert!(!ccsw::claude::session::is_quiescent(&profile));
+    assert!(!agents_vibe::claude::session::is_quiescent(&profile));
     drop(launch);
-    assert!(ccsw::claude::session::is_quiescent(&profile));
+    assert!(agents_vibe::claude::session::is_quiescent(&profile));
 }
 
 #[test]

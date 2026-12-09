@@ -20,7 +20,7 @@ use crate::claude::live::{ClaudeLive, LiveLogin, backup_live as backup_claude_li
 use crate::codex::app_server::{restart_daemon_if_live_auth_changed, snapshot_live_auth};
 use crate::codex::auth::{AuthJson, AuthKind, backup_live};
 use crate::collect::{self, CollectMode, CollectOptions};
-use crate::errors::{CcswError, Result};
+use crate::errors::{AgentsVibeError, Result};
 use crate::model::{
     AccountKind, AccountRecord, AccountRef, ActiveSlots, CurrentAccount, Identity, Roster,
     SwitchOutcome, now_unix,
@@ -202,7 +202,9 @@ impl Strategy {
             None => Ok(Self::Rotation),
             Some("best") => Ok(Self::Best),
             Some("next-available") => Ok(Self::NextAvailable),
-            Some(other) => Err(CcswError::validation(format!("unknown strategy '{other}'"))),
+            Some(other) => Err(AgentsVibeError::validation(format!(
+                "unknown strategy '{other}'"
+            ))),
         }
     }
 
@@ -274,12 +276,12 @@ pub struct Switcher {
     pub ui: Box<dyn Ui>,
 }
 
-fn no_accounts() -> CcswError {
-    CcswError::config("No accounts are managed yet")
+fn no_accounts() -> AgentsVibeError {
+    AgentsVibeError::config("No accounts are managed yet")
 }
 
-fn missing(slot: u32) -> CcswError {
-    CcswError::AccountNotFound(format!("Account-{slot} does not exist"))
+fn missing(slot: u32) -> AgentsVibeError {
+    AgentsVibeError::AccountNotFound(format!("Account-{slot} does not exist"))
 }
 
 fn is_digits(text: &str) -> bool {
@@ -313,13 +315,13 @@ enum Capture {
     Claude(LiveLogin),
 }
 
-fn no_login_error(provider: Option<Provider>) -> CcswError {
+fn no_login_error(provider: Option<Provider>) -> AgentsVibeError {
     match provider {
-        Some(provider) => CcswError::config(format!(
+        Some(provider) => AgentsVibeError::config(format!(
             "No active {} account found. Please log in first.",
             provider.title()
         )),
-        None => CcswError::config("No active Codex or Claude login found. Log in first."),
+        None => AgentsVibeError::config("No active Codex or Claude login found. Log in first."),
     }
 }
 
@@ -377,10 +379,10 @@ impl TokenKind {
 fn slot_arg(slot: Option<i64>) -> Result<Option<u32>> {
     match slot {
         None => Ok(None),
-        Some(n) if n < 1 => Err(CcswError::config("Slot number must be >= 1")),
+        Some(n) if n < 1 => Err(AgentsVibeError::config("Slot number must be >= 1")),
         Some(n) => u32::try_from(n)
             .map(Some)
-            .map_err(|_| CcswError::config("Slot number must be >= 1")),
+            .map_err(|_| AgentsVibeError::config("Slot number must be >= 1")),
     }
 }
 
@@ -405,7 +407,7 @@ fn live_email(live: &AuthJson) -> String {
 fn splice_oauth_account(live_api: &ClaudeLive, account: Value) -> Result<()> {
     #[cfg(test)]
     if tests::FAIL_CONFIG_SPLICE.with(std::cell::Cell::get) {
-        return Err(CcswError::credential_write("injected config failure"));
+        return Err(AgentsVibeError::credential_write("injected config failure"));
     }
     live_api.update_global_config(|config| {
         config.insert(OAUTH_ACCOUNT_KEY.to_string(), account);
@@ -452,7 +454,7 @@ fn rename_if_exists(from: &Path, to: &Path) -> Result<()> {
         return Ok(());
     }
     fs::rename(from, to).map_err(|err| {
-        CcswError::config(format!(
+        AgentsVibeError::config(format!(
             "could not move {} to {}: {err}",
             from.display(),
             to.display()
@@ -613,7 +615,7 @@ impl Switcher {
     ) -> Result<Option<u32>> {
         let aliased = alias_owner(roster, identifier).is_some();
         if !is_digits(identifier) && !aliased && !valid_email(identifier) {
-            return Err(CcswError::validation(format!(
+            return Err(AgentsVibeError::validation(format!(
                 "Invalid account identifier: {identifier}"
             )));
         }
@@ -666,7 +668,7 @@ impl Switcher {
             Provider::Claude => {
                 let login = ClaudeLive::new(&self.store.paths, &SystemSecurity).read()?;
                 if login.credential.is_none() && login.keychain_unavailable {
-                    return Err(CcswError::credential_read(
+                    return Err(AgentsVibeError::credential_read(
                         "The macOS Keychain is unavailable, so the current Claude login cannot be read. Unlock the Keychain and retry.",
                     ));
                 }
@@ -685,7 +687,7 @@ impl Switcher {
     ) -> Result<Vec<(Provider, AddOutcome)>> {
         let requested = slot_arg(slot)?;
         let alias = alias
-            .map(|a| normalize_alias(a).map_err(|e| CcswError::validation(e.to_string())))
+            .map(|a| normalize_alias(a).map_err(|e| AgentsVibeError::validation(e.to_string())))
             .transpose()?;
         let providers: Vec<Provider> = provider.map_or_else(|| Provider::ALL.to_vec(), |p| vec![p]);
         if provider == Some(Provider::Codex) {
@@ -701,8 +703,8 @@ impl Switcher {
             return Err(no_login_error(provider));
         }
         if captures.len() > 1 && (requested.is_some() || alias.is_some()) {
-            return Err(CcswError::validation(
-                "--slot/--alias need a single login; both a Codex and a Claude login were found. Say which: ccsw add codex … or ccsw add claude …",
+            return Err(AgentsVibeError::validation(
+                "--slot/--alias need a single login; both a Codex and a Claude login were found. Say which: agents-vibe add codex … or agents-vibe add claude …",
             ));
         }
         let _lock = self.store.lock()?;
@@ -791,12 +793,14 @@ impl Switcher {
         let (record, existing, suffix) = match credential.kind() {
             CredentialKind::OAuth | CredentialKind::SetupToken => {
                 let account = login.oauth_account.as_ref().ok_or_else(|| {
-                    CcswError::credential_read(
+                    AgentsVibeError::credential_read(
                         "the Claude Code login carries no oauthAccount; log in with Claude Code first",
                     )
                 })?;
                 let identity = account.identity().ok_or_else(|| {
-                    CcswError::credential_read("the Claude Code login carries no email address")
+                    AgentsVibeError::credential_read(
+                        "the Claude Code login carries no email address",
+                    )
                 })?;
                 let mut record = AccountRecord::new(identity.email.clone());
                 record.provider = Provider::Claude;
@@ -817,7 +821,7 @@ impl Switcher {
                 (record, existing, Some("from API key"))
             }
             CredentialKind::Unknown => {
-                return Err(CcswError::credential_read(
+                return Err(AgentsVibeError::credential_read(
                     "the Claude Code login holds neither an OAuth credential nor an API key",
                 ));
             }
@@ -880,7 +884,7 @@ impl Switcher {
             AuthKind::ChatGpt => {
                 let info = live.account_info();
                 let identity = live.identity().ok_or_else(|| {
-                    CcswError::credential_read(format!(
+                    AgentsVibeError::credential_read(format!(
                         "{}: the login carries no email or account id",
                         live_path.display()
                     ))
@@ -903,7 +907,7 @@ impl Switcher {
                 (record, existing, true)
             }
             AuthKind::Unknown => {
-                return Err(CcswError::credential_read(format!(
+                return Err(AgentsVibeError::credential_read(format!(
                     "{}: holds neither a ChatGPT login nor an API key",
                     live_path.display()
                 )));
@@ -928,17 +932,17 @@ impl Switcher {
         let requested = slot_arg(slot)?;
         let token = token.trim();
         if token.is_empty() {
-            return Err(CcswError::validation("Token cannot be empty"));
+            return Err(AgentsVibeError::validation("Token cannot be empty"));
         }
         if token.starts_with('{') {
-            return Err(CcswError::validation(
+            return Err(AgentsVibeError::validation(
                 "Token must be an API key or setup-token, not a JSON object",
             ));
         }
         if let Some(email) = email
             && !valid_email(email)
         {
-            return Err(CcswError::validation(format!(
+            return Err(AgentsVibeError::validation(format!(
                 "Invalid email format: {email}"
             )));
         }
@@ -963,7 +967,7 @@ impl Switcher {
                 .record(slot)
                 .is_some_and(|r| r.is_api_key() != kind.is_api_key())
         {
-            return Err(CcswError::validation(format!(
+            return Err(AgentsVibeError::validation(format!(
                 "'{email}' already exists as an OAuth account (slot {slot}); cannot add it as an API-key account. Pass a distinct --email."
             )));
         }
@@ -1019,7 +1023,7 @@ impl Switcher {
             && Some(owner) != existing
             && owner != target
         {
-            return Err(CcswError::validation(format!(
+            return Err(AgentsVibeError::validation(format!(
                 "Alias '{alias}' is already used by account {owner}"
             )));
         }
@@ -1087,7 +1091,7 @@ impl Switcher {
             && let Some(owner) = alias_owner(roster, alias)
             && owner != slot
         {
-            return Err(CcswError::validation(format!(
+            return Err(AgentsVibeError::validation(format!(
                 "Alias '{alias}' is already used by account {owner}"
             )));
         }
@@ -1240,7 +1244,7 @@ impl Switcher {
                 .is_empty()
             {
                 self.say(Line::warning(
-                    "  No accounts remain in rotation — auto-switch and bare switch have nothing to pick. Re-enable one with ccsw enable <num|email>.",
+                    "  No accounts remain in rotation — auto-switch and bare switch have nothing to pick. Re-enable one with agents-vibe enable <num|email>.",
                 ));
             }
         } else {
@@ -1319,7 +1323,7 @@ impl Switcher {
             None
         };
         let Some(target_slot) = parsed else {
-            return Err(CcswError::validation(format!(
+            return Err(AgentsVibeError::validation(format!(
                 "Target slot must be a positive slot number, got: '{target}' (use `swap` to trade two accounts by identifier)"
             )));
         };
@@ -1443,7 +1447,7 @@ impl Switcher {
     fn purge_with(&mut self, cli: &dyn crate::claude::keychain::SecurityCli) -> Result<bool> {
         let root = self.store.paths.backup_root.clone();
         self.say(Line::warning(
-            "This will remove ALL ccsw data from your system:",
+            "This will remove ALL agents-vibe data from your system:",
         ));
         self.say(Line::plain(format!(
             "  - Backup directory: {}",
@@ -1469,7 +1473,7 @@ impl Switcher {
             return Ok(false);
         }
         if !root.exists() {
-            self.say(Line::dimmed("No ccsw data found to remove."));
+            self.say(Line::dimmed("No agents-vibe data found to remove."));
             self.say(Line::new().push(Style::Accent, "Purge complete."));
             return Ok(true);
         }
@@ -1481,9 +1485,9 @@ impl Switcher {
             Ok(entries) => entries
                 .map(|entry| entry.map(|e| e.path()))
                 .collect::<std::io::Result<Vec<_>>>()
-                .map_err(|err| CcswError::session(err.to_string()))?,
+                .map_err(|err| AgentsVibeError::session(err.to_string()))?,
             Err(err) if err.kind() == io::ErrorKind::NotFound => Vec::new(),
-            Err(err) => return Err(CcswError::session(err.to_string())),
+            Err(err) => return Err(AgentsVibeError::session(err.to_string())),
         };
         for profile in &profiles {
             if profile.is_dir() {
@@ -1502,7 +1506,7 @@ impl Switcher {
                 // Rust opens the lock files with delete sharing; keep the
                 // guards until removal completes, then close those handles.
                 fs::remove_dir_all(&root).map_err(|err| {
-                    CcswError::config(format!("could not remove {}: {err}", root.display()))
+                    AgentsVibeError::config(format!("could not remove {}: {err}", root.display()))
                 })?;
                 drop(consume_locks);
                 drop(store_lock);
@@ -1514,23 +1518,26 @@ impl Switcher {
                     .filter(|p| !p.as_os_str().is_empty())
                     .unwrap_or_else(|| Path::new("."));
                 let tombstone = tempfile::Builder::new()
-                    .prefix(".ccsw-purge-")
+                    .prefix(".agents-vibe-purge-")
                     .tempdir_in(parent)
-                    .map_err(|err| CcswError::config(err.to_string()))?;
+                    .map_err(|err| AgentsVibeError::config(err.to_string()))?;
                 let detached = tombstone.path().join("store");
                 fs::rename(&root, &detached).map_err(|err| {
-                    CcswError::config(format!("could not detach {}: {err}", root.display()))
+                    AgentsVibeError::config(format!("could not detach {}: {err}", root.display()))
                 })?;
                 drop(consume_locks);
                 drop(store_lock);
                 fs::remove_dir_all(&detached).map_err(|err| {
-                    CcswError::config(format!("could not remove {}: {err}", detached.display()))
+                    AgentsVibeError::config(format!(
+                        "could not remove {}: {err}",
+                        detached.display()
+                    ))
                 })?;
             }
             self.say(Line::new().push(Style::Accent, "Removed:"));
             self.say(Line::plain(format!("  - {}", root.display())));
         } else {
-            self.say(Line::dimmed("No ccsw data found to remove."));
+            self.say(Line::dimmed("No agents-vibe data found to remove."));
         }
         self.say(Line::new().push(Style::Accent, "Purge complete."));
         Ok(true)
@@ -1554,7 +1561,7 @@ impl Switcher {
         if report.outcome.reason == "already-active" {
             self.say(Line::new().push(Style::Accent, &report.outcome.message));
             self.say(Line::dimmed(format!(
-                "To rewrite the live login from the stored backup (e.g. after --import), run: ccsw switch {slot} --force"
+                "To rewrite the live login from the stored backup (e.g. after --import), run: agents-vibe switch {slot} --force"
             )));
         }
         Ok(Some(report))
@@ -1582,7 +1589,7 @@ impl Switcher {
     ) -> Result<SwitchReport> {
         let mut record = roster.record(target).cloned().ok_or_else(|| {
             if guard.is_some() {
-                CcswError::Conflict("state_changed")
+                AgentsVibeError::Conflict("state_changed")
             } else {
                 missing(target)
             }
@@ -1603,8 +1610,8 @@ impl Switcher {
         let mut stored = credentials::read(&self.store, target)?
             .map(AuthJson::from_value)
             .ok_or_else(|| {
-                CcswError::switch(format!(
-                    "Account-{target} has no stored credentials. Re-add with: ccsw add --slot {target}"
+                AgentsVibeError::switch(format!(
+                    "Account-{target} has no stored credentials. Re-add with: agents-vibe add --slot {target}"
                 ))
             })?;
         let live_path = self.store.paths.live_auth_file();
@@ -1761,18 +1768,18 @@ impl Switcher {
         crate::claude::session::require_quiescent(&profile)?;
         crate::claude::session::reconcile_locked(&self.store, target, &record, &SystemSecurity)?;
         let stored = credentials::read(&self.store, target)?.ok_or_else(|| {
-            CcswError::switch(format!(
-                "Account-{target} has no stored credentials. Re-add with: ccsw add claude --slot {target}"
+            AgentsVibeError::switch(format!(
+                "Account-{target} has no stored credentials. Re-add with: agents-vibe add claude --slot {target}"
             ))
         })?;
         let stored = SlotFile::from_value(&stored).map_err(|err| {
-            CcswError::switch(format!(
-                "Account-{target}'s stored credentials are unusable ({err}). Re-add with: ccsw add claude --slot {target}"
+            AgentsVibeError::switch(format!(
+                "Account-{target}'s stored credentials are unusable ({err}). Re-add with: agents-vibe add claude --slot {target}"
             ))
         })?;
         if stored.credential.kind() == CredentialKind::Unknown {
-            return Err(CcswError::switch(format!(
-                "Account-{target}'s stored credentials are unusable (no login in the slot file). Re-add with: ccsw add claude --slot {target}"
+            return Err(AgentsVibeError::switch(format!(
+                "Account-{target}'s stored credentials are unusable (no login in the slot file). Re-add with: agents-vibe add claude --slot {target}"
             )));
         }
         let claude_locks = crate::claude::locks::acquire(&self.store.paths)?;
@@ -1998,7 +2005,7 @@ impl Switcher {
                     return Ok(noop(
                         Some(from),
                         "unmanaged-account",
-                        "Active account is not managed; run ccsw add".to_string(),
+                        "Active account is not managed; run agents-vibe add".to_string(),
                     ));
                 }
                 self.say(Line::plain(format!(
@@ -2007,7 +2014,9 @@ impl Switcher {
                 let slot = match self.add_account(provider, None, None)? {
                     AddOutcome::Added { slot } | AddOutcome::Updated { slot } => slot,
                     AddOutcome::Cancelled => {
-                        return Err(CcswError::switch("Adding the active account was cancelled"));
+                        return Err(AgentsVibeError::switch(
+                            "Adding the active account was cancelled",
+                        ));
                     }
                 };
                 self.say(Line::plain(format!(
@@ -2081,8 +2090,8 @@ impl Switcher {
         match present.as_slice() {
             [] => Ok(Provider::Codex),
             [only] => Ok(*only),
-            _ => Err(CcswError::config(format!(
-                "Both Codex and Claude accounts are managed — say which: ccsw {verb} codex | ccsw {verb} claude"
+            _ => Err(AgentsVibeError::config(format!(
+                "Both Codex and Claude accounts are managed — say which: agents-vibe {verb} codex | agents-vibe {verb} claude"
             ))),
         }
     }
@@ -2127,12 +2136,12 @@ impl Switcher {
             return Ok(report);
         }
         Err(if any_disabled {
-            CcswError::config(
-                "No accounts remain in rotation. Re-enable one with: ccsw enable <num|email>",
+            AgentsVibeError::config(
+                "No accounts remain in rotation. Re-enable one with: agents-vibe enable <num|email>",
             )
         } else {
-            CcswError::config(
-                "No managed accounts have valid stored credentials. Re-add a slot with: ccsw add --slot <number>",
+            AgentsVibeError::config(
+                "No managed accounts have valid stored credentials. Re-add a slot with: agents-vibe add --slot <number>",
             )
         })
     }
@@ -2146,7 +2155,7 @@ impl Switcher {
         self.skip(
             warnings,
             slot,
-            &format!("no stored credentials, re-add with ccsw add --slot {slot}"),
+            &format!("no stored credentials, re-add with agents-vibe add --slot {slot}"),
             "no stored credentials",
         );
     }
@@ -2262,7 +2271,7 @@ impl Switcher {
             }
             let message = "No other accounts have valid stored credentials.";
             self.say(Line::dimmed(format!(
-                "{message}\nRe-add a skipped slot with: ccsw add --slot <number>"
+                "{message}\nRe-add a skipped slot with: agents-vibe add --slot <number>"
             )));
             return Ok(noop("no-valid-target", message.to_string(), warnings));
         };
@@ -2311,7 +2320,7 @@ impl Switcher {
         };
         let Some(current_head) = head(live_slot) else {
             let message = format!(
-                "Current account usage is unavailable — staying on Account-{live_slot}. Run ccsw switch to rotate."
+                "Current account usage is unavailable — staying on Account-{live_slot}. Run agents-vibe switch to rotate."
             );
             self.say(Line::dimmed(&message));
             return Ok(noop("usage-unavailable", message));
@@ -2329,7 +2338,7 @@ impl Switcher {
             .collect();
         if known.is_empty() {
             let message = format!(
-                "No other account has usage data to compare — staying on Account-{live_slot}. Run ccsw switch to rotate."
+                "No other account has usage data to compare — staying on Account-{live_slot}. Run agents-vibe switch to rotate."
             );
             self.say(Line::dimmed(&message));
             return Ok(noop("usage-unavailable", message));
@@ -2511,7 +2520,7 @@ impl crate::autoswitch::AutoFacade for Switcher {
     fn switch_to(&mut self, slot: u32) -> Result<SwitchOutcome> {
         Switcher::switch_to(self, &slot.to_string(), false, false)?
             .map(|report| report.outcome)
-            .ok_or_else(|| CcswError::switch("switch cancelled"))
+            .ok_or_else(|| AgentsVibeError::switch("switch cancelled"))
     }
 }
 
@@ -3185,7 +3194,10 @@ mod tests {
         f.answer("n");
         assert!(!f.switcher.purge().unwrap());
         let lines = f.lines();
-        assert_eq!(lines[0], "This will remove ALL ccsw data from your system:");
+        assert_eq!(
+            lines[0],
+            "This will remove ALL agents-vibe data from your system:"
+        );
         assert!(lines[1].starts_with("  - Backup directory: "));
         assert_eq!(lines[2], "  - All stored account credential files");
         assert_eq!(
@@ -3523,7 +3535,7 @@ mod tests {
         assert_eq!(err.type_name(), "ConfigError");
         assert_eq!(
             err.to_string(),
-            "Both Codex and Claude accounts are managed — say which: ccsw switch codex | ccsw switch claude"
+            "Both Codex and Claude accounts are managed — say which: agents-vibe switch codex | agents-vibe switch claude"
         );
         fx.lines.borrow_mut().clear();
         let report = fx

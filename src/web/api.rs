@@ -6,7 +6,7 @@ use serde_json::{Value, json};
 
 use crate::codex::app_server::DaemonRestart;
 use crate::collect::CollectMode;
-use crate::errors::CcswError;
+use crate::errors::AgentsVibeError;
 use crate::jsonout;
 use crate::model::{ActiveSlots, format_iso, now_unix};
 use crate::provider::Provider;
@@ -50,7 +50,7 @@ impl Snapshot {
         let list = switcher.list_snapshot(CollectMode::StoreOnly)?;
         let after = switcher.switch_state()?;
         if before.revision != after.revision {
-            return Err(CcswError::Conflict("state_changed"));
+            return Err(AgentsVibeError::Conflict("state_changed"));
         }
         let now = now_unix();
         let accounts = list
@@ -66,8 +66,8 @@ impl Snapshot {
                     })
                     .flatten();
                 let status = match blocked {
-                    Some(CcswError::Conflict("token_expired")) => "token_expired",
-                    Some(CcswError::Conflict("relogin_required")) => "relogin_required",
+                    Some(AgentsVibeError::Conflict("token_expired")) => "token_expired",
+                    Some(AgentsVibeError::Conflict("relogin_required")) => "relogin_required",
                     Some(_) => "no_credentials",
                     None => jsonout::usage_status(&row.usage),
                 };
@@ -199,11 +199,11 @@ pub struct Failure {
 }
 
 impl Failure {
-    pub fn core(error: &CcswError) -> Self {
+    pub fn core(error: &AgentsVibeError) -> Self {
         match error {
-            CcswError::Conflict(code) => Self::new(code),
-            CcswError::Lock(_) | CcswError::Session(_) => Self::new("host_busy"),
-            CcswError::CredentialRead(_) => Self::new("credentials_unavailable"),
+            AgentsVibeError::Conflict(code) => Self::new(code),
+            AgentsVibeError::Lock(_) | AgentsVibeError::Session(_) => Self::new("host_busy"),
+            AgentsVibeError::CredentialRead(_) => Self::new("credentials_unavailable"),
             _ => Self::new("operation_failed"),
         }
     }
@@ -216,7 +216,7 @@ impl Failure {
             "account_disabled" => "This account is disabled. Enable it on the host first.",
             "interruption_required" => "Acknowledge that a Codex turn can be interrupted.",
             "unmanaged_login" => {
-                "Save the current login with ccsw add on the host before switching remotely."
+                "Save the current login with agents-vibe add on the host before switching remotely."
             }
             "login_unavailable" => {
                 "The host login cannot be verified. Unlock its credential store and try again."

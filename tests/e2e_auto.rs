@@ -1,4 +1,4 @@
-//! `ccsw auto --once` end to end: the built binary, the usage mock, and
+//! `agents-vibe auto --once` end to end: the built binary, the usage mock, and
 //! the Claude Code files a switch leaves behind. Auto-switch covers Claude
 //! Code accounts only (spec §9); `auth.json` is never touched.
 
@@ -45,7 +45,7 @@ fn parse_events(run: &Run) -> Vec<Value> {
 }
 
 fn state(cli: &Cli) -> Option<Value> {
-    let path = cli.ccsw_home.join("autoswitch_state.json");
+    let path = cli.agents_vibe_home.join("autoswitch_state.json");
     path.exists().then(|| support::read_json(&path))
 }
 

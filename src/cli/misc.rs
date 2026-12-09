@@ -6,9 +6,9 @@ use crate::switcher::Switcher;
 
 use super::{VerbArgs, usage_error_for, with_switcher};
 
-const ALIAS_USAGE: &str = "usage: ccsw alias [-h] [--unset] [--debug] [NUM|EMAIL] [NAME]";
-const SWAP_USAGE: &str = "usage: ccsw swap [-h] [--debug] NUM|EMAIL NUM|EMAIL";
-const MOVE_USAGE: &str = "usage: ccsw move [-h] [--debug] NUM|EMAIL SLOT";
+const ALIAS_USAGE: &str = "usage: agents-vibe alias [-h] [--unset] [--debug] [NUM|EMAIL] [NAME]";
+const SWAP_USAGE: &str = "usage: agents-vibe swap [-h] [--debug] NUM|EMAIL NUM|EMAIL";
+const MOVE_USAGE: &str = "usage: agents-vibe move [-h] [--debug] NUM|EMAIL SLOT";
 
 pub fn alias_cmd(argv: Vec<String>) -> i32 {
     let args = match VerbArgs::parse(&argv, &["--unset"]) {
@@ -33,10 +33,10 @@ options:
   --debug     Enable debug logging
 
 examples:
-  ccsw alias 2 dev
-  ccsw alias user@example.com dev
-  ccsw alias 2 --unset
-  ccsw alias                         # list all aliases"
+  agents-vibe alias 2 dev
+  agents-vibe alias user@example.com dev
+  agents-vibe alias 2 --unset
+  agents-vibe alias                         # list all aliases"
         );
         return 0;
     }
@@ -77,13 +77,13 @@ pub fn swap_cmd(argv: Vec<String>) -> i32 {
         println!(
             "{SWAP_USAGE}
 
-Exchange two accounts' slot numbers, so they trade places in `ccsw list` and
+Exchange two accounts' slot numbers, so they trade places in `agents-vibe list` and
 as numeric targets. Aliases, backups, and session history move with their
 account.
 
 examples:
-  ccsw swap 1 2
-  ccsw swap dev user@example.com"
+  agents-vibe swap 1 2
+  agents-vibe swap dev user@example.com"
         );
         return 0;
     }
@@ -127,9 +127,9 @@ and frees its old slot; an occupied slot swaps the two. Aliases, backups, and
 session history move with the account.
 
 examples:
-  ccsw move user@example.com 1   move an account onto shortcut 1
-  ccsw move dev 1                by alias
-  ccsw move 2 1                  by number (swaps if slot 1 is taken)"
+  agents-vibe move user@example.com 1   move an account onto shortcut 1
+  agents-vibe move dev 1                by alias
+  agents-vibe move 2 1                  by number (swaps if slot 1 is taken)"
         );
         return 0;
     }
@@ -165,17 +165,17 @@ pub fn purge(switcher: &mut Switcher) -> Result<i32> {
 }
 
 pub fn menubar() -> i32 {
-    eprintln!("The menu bar is not available in ccsw.");
+    eprintln!("The menu bar is not available in agents-vibe.");
     1
 }
 
-/// Guidance only: ccsw does not upgrade itself.
+/// Guidance only: agents-vibe does not upgrade itself.
 pub fn upgrade() -> i32 {
     eprintln!(
-        "ccsw does not upgrade itself. To install the latest release, run:
-  cargo install --git https://github.com/newbdez33/ccsw --locked
+        "agents-vibe does not upgrade itself. To install the latest release, run:
+  cargo install --git https://github.com/psydzen/agents-vibe --locked
 or download a release binary from:
-  https://github.com/newbdez33/ccsw/releases"
+  https://github.com/psydzen/agents-vibe/releases"
     );
     1
 }
