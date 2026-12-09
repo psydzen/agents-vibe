@@ -37,14 +37,11 @@ struct UsageView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 5) {
             HStack {
-                Label("Usage", systemImage: "gauge.with.dots.needle.67percent").font(.headline)
+                Label("Usage", systemImage: "gauge.with.dots.needle.67percent")
+                    .font(.headline).lineLimit(1).fixedSize(horizontal: true, vertical: false)
                 Spacer()
-                if let snapshot = entry.snapshot {
-                    Text(snapshot.collected, style: compact ? .time : .relative)
-                        .font(.caption2)
-                        .lineLimit(1)
-                        .foregroundStyle(entry.date.timeIntervalSince(snapshot.collected) > 2 * Snapshot.interval
-                                         ? Color.orange : Color.secondary)
+                if !compact, let snapshot = entry.snapshot {
+                    updatedTime(snapshot)
                 }
             }
             if let snapshot = entry.snapshot, !snapshot.accounts.isEmpty {
@@ -77,8 +74,18 @@ struct UsageView: View {
                     .font(.caption).foregroundStyle(.secondary)
             }
             Spacer(minLength: 0)
+            if compact, let snapshot = entry.snapshot {
+                updatedTime(snapshot)
+            }
         }
         .containerBackground(.fill.tertiary, for: .widget)
+    }
+
+    private func updatedTime(_ snapshot: Snapshot) -> some View {
+        Text(snapshot.collected, style: compact ? .time : .relative)
+            .font(.caption2).lineLimit(1)
+            .foregroundStyle(entry.date.timeIntervalSince(snapshot.collected) > 2 * Snapshot.interval
+                             ? Color.orange : Color.secondary)
     }
 }
 
