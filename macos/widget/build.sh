@@ -16,8 +16,10 @@ bundle_info() {
 <key>CFBundleIdentifier</key><string>$id</string>
 <key>CFBundleExecutable</key><string>$exe</string>
 <key>CFBundleName</key><string>Agents Vibe Usage</string>
+<key>CFBundleDisplayName</key><string>Agents Vibe Usage</string>
+<key>CFBundleSupportedPlatforms</key><array><string>MacOSX</string></array>
 <key>CFBundlePackageType</key><string>$type</string>
-<key>CFBundleVersion</key><string>1</string>
+<key>CFBundleVersion</key><string>2</string>
 <key>CFBundleShortVersionString</key><string>1.0</string>
 <key>LSMinimumSystemVersion</key><string>14.0</string>
 </dict></plist>
@@ -32,7 +34,9 @@ flags=(-parse-as-library -O -target "$(uname -m)-apple-macosx14.0" -module-cache
 xcrun swiftc -parse-as-library -module-cache-path "$out/modules" Usage.swift UsageChecks.swift -o "$out/check-usage"
 "$out/check-usage"
 xcrun swiftc "${flags[@]}" Usage.swift App.swift -o "$app/Contents/MacOS/UsageApp"
-xcrun swiftc "${flags[@]}" -application-extension Usage.swift Widget.swift -o "$widget/Contents/MacOS/UsageWidget"
+# Foundation must establish the extension's XPC session before WidgetKit starts.
+xcrun swiftc "${flags[@]}" -application-extension -Xlinker -e -Xlinker _NSExtensionMain \
+    Usage.swift Widget.swift -o "$widget/Contents/MacOS/UsageWidget"
 
 codesign --force --sign "${CODE_SIGN_IDENTITY:--}" --entitlements Widget.entitlements "$widget"
 codesign --force --sign "${CODE_SIGN_IDENTITY:--}" "$app"
