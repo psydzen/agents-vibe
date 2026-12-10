@@ -59,8 +59,8 @@ open "$HOME/Applications/Agents Vibe Usage.app"
 ```
 
 Control-click the desktop, choose **Edit Widgets**, search for **Agents Vibe Usage**,
-and choose a size. The small square shows three accounts with their five-hour and
-seven-day usage percentages. Medium adds provider names and large fits eight accounts.
+and choose a size. Small and medium fit four accounts with their five-hour and
+seven-day usage percentages. Medium also shows provider names. Large fits eight accounts.
 Additional accounts rotate through in five-minute pages. Click the widget to see
 the full list immediately. When a quota is unavailable, the app retries after three
 minutes. A `~` before a percentage marks the CLI's last known value. Open the app

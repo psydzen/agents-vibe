@@ -46,8 +46,8 @@ struct UsageView: View {
                 }
             }
             if let snapshot = entry.snapshot, !snapshot.accounts.isEmpty {
-                let page = snapshot.page(at: entry.date, size: family == .systemLarge ? 8 : 3)
-                Grid(alignment: .leading, horizontalSpacing: compact ? 3 : 8, verticalSpacing: compact ? 7 : 4) {
+                let page = snapshot.page(at: entry.date, size: family == .systemLarge ? 8 : 4)
+                Grid(alignment: .leading, horizontalSpacing: compact ? 3 : 8, verticalSpacing: 4) {
                     GridRow {
                         Text(page.count == 1 ? "Account" : (compact ? "\(page.index)/\(page.count)" : "Accounts · \(page.index)/\(page.count)"))
                         Text(compact ? "5h" : "5h used")
