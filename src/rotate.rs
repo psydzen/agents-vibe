@@ -254,13 +254,30 @@ fn mentions(path: &Path, prompt: &str) -> bool {
     fs::read_to_string(path).is_ok_and(|text| {
         text.lines()
             .filter_map(|l| serde_json::from_str::<Value>(l).ok())
-            .any(|v| {
-                v.pointer("/payload/type").and_then(Value::as_str) == Some("user_message")
-                    && v.pointer("/payload/message")
-                        .and_then(Value::as_str)
-                        .is_some_and(|m| m.trim().starts_with(&head))
-            })
+            .flat_map(|v| user_texts(&v))
+            .any(|m| m.trim().starts_with(&head))
     })
+}
+
+/// Texts of a user message line: a `user_message` event or a user `message` item.
+fn user_texts(line: &Value) -> Vec<String> {
+    let payload = line.get("payload").unwrap_or(&Value::Null);
+    match payload.get("type").and_then(Value::as_str) {
+        Some("user_message") => payload
+            .get("message")
+            .and_then(Value::as_str)
+            .map(String::from)
+            .into_iter()
+            .collect(),
+        Some("message") if payload.get("role").and_then(Value::as_str) == Some("user") => payload
+            .get("content")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(|item| item.get("text").and_then(Value::as_str).map(String::from))
+            .collect(),
+        _ => Vec::new(),
+    }
 }
 
 /// Rollout files under `sessions/` touched since `since`, newest dates only.

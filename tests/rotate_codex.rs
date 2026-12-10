@@ -54,7 +54,7 @@ day="$CODEX_HOME/sessions/2026/12/10"
 mkdir -p "$day"
 file="$day/rollout-2026-12-10T10-00-00-thread-1.jsonl"
 printf '{"type":"session_meta","payload":{"id":"thread-1","cwd":"%s"}}\n' "$(pwd -P)" > "$file"
-printf '{"type":"event_msg","payload":{"type":"user_message","message":"do the task"}}\n' >> "$file"
+printf '{"type":"response_item","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":"do the task"}]}}\n' >> "$file"
 printf '{"type":"event_msg","payload":{"type":"token_count","rate_limits":{"primary":{"used_percent":100.0,"resets_at":4102444800},"rate_limit_reached_type":"rate_limit_reached"}}}\n' >> "$file"
 sleep 30
 exit 9
