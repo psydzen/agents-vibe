@@ -55,5 +55,14 @@ struct UsageChecks {
         precondition(snapshot.needsRefresh(at: later, rosterChanged: later))
         precondition(!snapshot.needsRefresh(at: later, rosterChanged: start))
         precondition(snapshot.needsRefresh(at: start.addingTimeInterval(Snapshot.interval), rosterChanged: nil))
+
+        // Both CLI reset formats count down from the rendered entry's time.
+        let plain = Account.Usage.Window(pct: 1, resetsAt: "1970-01-03T00:00:00Z")
+        let fractional = Account.Usage.Window(pct: 1, resetsAt: "1970-01-01T00:24:59.957222+00:00")
+        precondition(countdown(to: plain.reset, from: start) == "2d")
+        precondition(countdown(to: fractional.reset, from: start) == "24m")
+        precondition(countdown(to: plain.reset, from: start.addingTimeInterval(86_400)) == "24h")
+        precondition(countdown(to: fractional.reset, from: start.addingTimeInterval(3_600)) == "now")
+        precondition(countdown(to: Account.Usage.Window(pct: 1).reset, from: start).isEmpty)
     }
 }

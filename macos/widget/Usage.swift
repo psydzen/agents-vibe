@@ -3,7 +3,12 @@ import Foundation
 
 struct Account: Codable, Identifiable {
     struct Usage: Codable {
-        struct Window: Codable { let pct: Double }
+        struct Window: Codable {
+            let pct: Double
+            var resetsAt: String?
+            // Claude reset times carry fractional seconds, which the ISO 8601 strategy rejects.
+            var reset: Date? { resetsAt.flatMap { try? Date($0.replacing(#/\.\d+/#, with: ""), strategy: .iso8601) } }
+        }
         let fiveHour: Window?
         let sevenDay: Window?
     }
@@ -41,7 +46,7 @@ struct AccountList: Decodable {
 
 struct Snapshot: Codable {
     static let kind = "AgentsVibeUsage"
-    static let interval: TimeInterval = 15 * 60
+    static let interval: TimeInterval = 5 * 60
     static let retryInterval: TimeInterval = 3 * 60
 
     // NSHomeDirectory inside a widget points to its sandbox container.
@@ -82,4 +87,12 @@ struct Snapshot: Codable {
 func percent(_ window: Account.Usage.Window?) -> String {
     guard let window else { return "—" }
     return (window.pct / 100).formatted(.percent.precision(.fractionLength(0)))
+}
+
+func countdown(to reset: Date?, from now: Date) -> String {
+    guard let reset else { return "" }
+    let minutes = Int(reset.timeIntervalSince(now) / 60)
+    if minutes < 1 { return "now" }
+    if minutes < 60 { return "\(minutes)m" }
+    return minutes < 48 * 60 ? "\(minutes / 60)h" : "\(minutes / 1440)d"
 }

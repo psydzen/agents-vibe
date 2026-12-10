@@ -17,7 +17,7 @@ plutil -insert ProgramArguments -json '[]' "$staged"
 plutil -insert ProgramArguments.0 -string "$program" "$staged"
 plutil -insert ProgramArguments.1 -string '--background-refresh' "$staged"
 plutil -insert RunAtLoad -bool true "$staged"
-plutil -insert StartInterval -integer 180 "$staged"
+plutil -insert StartInterval -integer 60 "$staged"
 plutil -insert WatchPaths -json '[]' "$staged"
 roster_home=$(launchctl getenv AGENTS_VIBE_HOME || true)
 plutil -insert WatchPaths.0 -string "${roster_home:-$HOME/.agents-vibe}/sequence.json" "$staged"

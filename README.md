@@ -60,15 +60,16 @@ open "$HOME/Applications/Agents Vibe Usage.app"
 
 Control-click the desktop, choose **Edit Widgets**, search for **Agents Vibe Usage**,
 and choose a size. Small and medium fit four accounts with their five-hour and
-seven-day usage percentages. Medium also shows provider names. Large fits eight accounts.
+seven-day usage percentages and the time left until each window resets.
+Medium also shows provider names. Large fits eight accounts.
 Additional accounts rotate through in five-minute pages. Click the widget to see
 the full list immediately. When a quota is unavailable, the app retries after three
 minutes. A `~` before a percentage marks the CLI's last known value. Open the app
 to see when it was measured.
 
 The per-user launch agent runs at login, after roster changes (including renames), and
-checks every three minutes for a due refresh. Healthy usage is refreshed about every
-15 minutes, including when the app is closed. To remove the background job, run
+checks every minute for a due refresh. Healthy usage is refreshed about every
+five minutes, including when the app is closed. To remove the background job, run
 `launchctl bootout "gui/$(id -u)/local.agents-vibe.usage.refresh"` and delete
 `~/Library/LaunchAgents/local.agents-vibe.usage.refresh.plist`.
 The widget extension has read-only access to the snapshot in
