@@ -129,6 +129,23 @@ than failing over.
 Defaults live in `settings.json`; change them with `agents-vibe config set autoswitch.threshold 80`.
 `autoswitch.model` names that no account reports produce one `config-warning` event.
 
+## Unattended Codex sessions
+
+```bash
+agents-vibe pick codex                      # number of the Codex account with the most quota left (exit 1: none)
+agents-vibe pick codex --json               # {"number": 3, "email": ..., "headroomPct": 84}
+agents-vibe run --rotate codex -- -m gpt-5 -- "task"   # start on pick's account, rotate at limits
+agents-vibe run --rotate 3 -- exec -- "task"           # same for codex exec, starting on Account-3
+```
+
+`run --rotate` supervises one Codex session and shares history and the message queue between
+profiles. It follows the session's rollout journal (`sessions/…/rollout-*.jsonl`, found by the
+working directory and the prompt after the last `--`). When Codex records a usage limit — a
+`token_count` event with `rate_limit_reached_type`, or a usage-limit `error` event — the
+supervisor marks the account limited until the reset (`limited.json` in the store; `pick`
+skips it), stops the CLI and runs `codex <flags> resume <thread> "<continue prompt>"` on the
+account `pick` would choose. With no account left it exits 75.
+
 ## Dashboard (TUI)
 
 ```bash

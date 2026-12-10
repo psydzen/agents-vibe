@@ -49,6 +49,7 @@ pub fn run_with(argv: Vec<String>) -> i32 {
                 return list::roster_cmd().unwrap_or_else(|err| report_error(&err, false));
             }
             "run" => return session::run_cmd(rest),
+            "pick" => return crate::rotate::pick_cmd(rest),
             "env" => return session::env_cmd(rest),
             "auto" => return auto::run(rest),
             "config" => return config::run(rest),
