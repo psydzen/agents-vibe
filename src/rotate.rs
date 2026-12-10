@@ -11,22 +11,21 @@
 //! History (`sessions/`) and the message queue database are shared between
 //! profiles, so the resumed thread and `codex queue` work on any account.
 
-use std::collections::BTreeMap;
 use std::fs;
 use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, ExitStatus};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use serde_json::{Map, Value, json};
+use serde_json::{Value, json};
 
+use crate::choice;
 use crate::collect::{CollectMode, entry_headroom};
 use crate::errors::{AgentsVibeError, Result};
-use crate::fsutil;
 use crate::model::Roster;
 use crate::provider::Provider;
 use crate::session::{self, HostEnv, RunTarget, ShareOptions};
-use crate::store::{Store, credentials};
+use crate::store::Store;
 use crate::switcher::Switcher;
 
 /// Message the resumed session receives after a rotation.
@@ -43,38 +42,6 @@ fn now_s() -> i64 {
         .map_or(0, |d| d.as_secs() as i64)
 }
 
-// -- limit marks ---------------------------------------------------------------
-
-fn limited_file(store: &Store) -> PathBuf {
-    store.paths.backup_root.join("limited.json")
-}
-
-/// Slots marked limited, with the Unix time their limit resets.
-pub fn limited(store: &Store) -> BTreeMap<u32, i64> {
-    let now = now_s();
-    fsutil::read_json(&limited_file(store))
-        .ok()
-        .flatten()
-        .and_then(|value| value.as_object().cloned())
-        .unwrap_or_default()
-        .into_iter()
-        .filter_map(|(slot, until)| Some((slot.parse().ok()?, until.as_i64()?)))
-        .filter(|(_, until)| *until > now)
-        .collect()
-}
-
-/// Keep `slot` out of rotation until `until` (Unix seconds).
-pub fn mark_limited(store: &Store, slot: u32, until: i64) -> Result<()> {
-    let mut marks: Map<String, Value> = limited(store)
-        .into_iter()
-        .map(|(s, u)| (s.to_string(), json!(u)))
-        .collect();
-    marks.insert(slot.to_string(), json!(until));
-    let path = limited_file(store);
-    fsutil::write_json_private(&path, &Value::Object(marks))
-        .map_err(|err| fsutil::io_error(AgentsVibeError::Session, &path, &err))
-}
-
 // -- choosing an account -------------------------------------------------------
 
 /// One account's standing: its slot and remaining quota in percent, if known.
@@ -88,12 +55,11 @@ pub fn choose(standings: &[Standing], exclude: &[u32]) -> Option<u32> {
         .iter()
         .filter(|(slot, head)| !exclude.contains(slot) && head.is_none_or(|h| h > 0.0))
         .collect();
-    open.iter()
-        .filter_map(|(slot, head)| head.map(|h| (*slot, h)))
-        .fold(None::<(u32, f64)>, |best, (slot, h)| match best {
-            Some((_, b)) if b >= h => best,
-            _ => Some((slot, h)),
-        })
+    let known: Vec<(u32, f64)> = open
+        .iter()
+        .filter_map(|(s, h)| h.map(|h| (*s, h)))
+        .collect();
+    choice::most_headroom(&known)
         .map(|(slot, _)| slot)
         .or_else(|| {
             open.iter()
@@ -106,8 +72,8 @@ pub fn choose(standings: &[Standing], exclude: &[u32]) -> Option<u32> {
 /// with their remaining quota from the usage data `list` shows.
 pub fn standings(store: &Store, provider: Provider) -> Result<Vec<Standing>> {
     let switcher = Switcher::open(Store::open(store.paths.clone()));
+    let roster = crate::store::roster::read_or_empty(&store.paths)?;
     let models = switcher.settings.autoswitch.model_names();
-    let marks = limited(store);
     let Some(snapshot) = switcher.list_snapshot(CollectMode::OnDemand)? else {
         return Ok(Vec::new());
     };
@@ -116,9 +82,7 @@ pub fn standings(store: &Store, provider: Provider) -> Result<Vec<Standing>> {
         .iter()
         .filter(|row| {
             row.record.provider == provider
-                && !row.record.disabled
-                && credentials::exists(store, row.slot)
-                && !marks.contains_key(&row.slot)
+                && choice::unavailable(store, &roster, row.slot).is_none()
         })
         .map(|row| (row.slot, entry_headroom(&row.usage, &models)))
         .collect())
@@ -577,7 +541,7 @@ pub fn supervise(
         let Some(reset) = reset else {
             return Ok(status.map_or(1, status_code));
         };
-        mark_limited(store, slot, reset)?;
+        choice::mark_limited(store, slot, reset)?;
         let Some(id) = journal.thread.clone() else {
             eprintln!(
                 "agents-vibe: Account-{slot} reached its usage limit, but its thread is unknown; not resuming."

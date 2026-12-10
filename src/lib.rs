@@ -21,6 +21,7 @@ pub mod codex;
 pub mod store;
 
 pub mod autoswitch;
+pub mod choice;
 pub mod collect;
 pub mod cswap_store;
 pub mod rotate;

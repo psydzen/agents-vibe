@@ -11,6 +11,7 @@ use std::path::{Path, PathBuf};
 
 use serde_json::Value;
 
+use crate::choice::{self, Skip};
 use crate::claude::credentials::{
     ClaudeCredential, CredentialKind, OAUTH_ACCOUNT_KEY, OauthAccount, SlotFile,
     looks_like_api_key, looks_like_setup_token,
@@ -2122,15 +2123,12 @@ impl Switcher {
             let Some(record) = roster.record(slot) else {
                 continue;
             };
-            if record.disabled {
-                any_disabled = true;
-                self.skip(&mut warnings, slot, "disabled", "disabled");
+            if let Some(skip) = choice::unavailable(&self.store, &roster, slot) {
+                any_disabled |= skip == Skip::Disabled;
+                self.skip_for(&mut warnings, slot, &skip);
                 continue;
             }
-            if !credentials::exists(&self.store, slot) {
-                self.skip_no_credentials(&mut warnings, slot);
-                continue;
-            }
+            let _ = record;
             let mut report = self.perform_switch(roster.clone(), slot, strategy, false)?;
             report.outcome.warnings.splice(0..0, warnings);
             return Ok(report);
@@ -2151,13 +2149,13 @@ impl Switcher {
         warnings.push(format!("Skipped Account-{slot} ({json})"));
     }
 
-    fn skip_no_credentials(&mut self, warnings: &mut Vec<String>, slot: u32) {
-        self.skip(
-            warnings,
-            slot,
-            &format!("no stored credentials, re-add with agents-vibe add --slot {slot}"),
-            "no stored credentials",
-        );
+    fn skip_for(&mut self, warnings: &mut Vec<String>, slot: u32, skip: &Skip) {
+        let reason = skip.reason();
+        let human = match skip {
+            Skip::NoCredentials => format!("{reason}, re-add with agents-vibe add --slot {slot}"),
+            _ => reason.clone(),
+        };
+        self.skip(warnings, slot, &human, &reason);
     }
 
     fn collect_for_switch(
@@ -2223,15 +2221,12 @@ impl Switcher {
             if slot == anchor {
                 continue;
             }
-            let Some(record) = roster.record(slot) else {
-                continue;
-            };
-            if record.disabled {
-                self.skip(&mut warnings, slot, "disabled", "disabled");
+            if roster.record(slot).is_none() {
                 continue;
             }
-            if !credentials::exists(&self.store, slot) {
-                self.skip_no_credentials(&mut warnings, slot);
+            if let Some(skip) = choice::unavailable(&self.store, &roster, slot) {
+                exhausted |= matches!(skip, Skip::Limited(_));
+                self.skip_for(&mut warnings, slot, &skip);
                 continue;
             }
             if let Some(entries) = entries
@@ -2326,11 +2321,9 @@ impl Switcher {
             return Ok(noop("usage-unavailable", message));
         };
         let candidates: Vec<u32> = roster
-            .switchable_slots(|s| credentials::exists(&self.store, s))
+            .slots_of(provider)
             .into_iter()
-            .filter(|s| {
-                *s != live_slot && roster.record(*s).is_some_and(|r| r.provider == provider)
-            })
+            .filter(|s| *s != live_slot && choice::unavailable(&self.store, &roster, *s).is_none())
             .collect();
         let known: Vec<(u32, f64)> = candidates
             .iter()
@@ -2343,16 +2336,7 @@ impl Switcher {
             self.say(Line::dimmed(&message));
             return Ok(noop("usage-unavailable", message));
         }
-        // Greatest headroom; ties go to the earliest slot.
-        let (best_slot, best_head) = known
-            .iter()
-            .copied()
-            .max_by(|a, b| {
-                a.1.partial_cmp(&b.1)
-                    .unwrap_or(std::cmp::Ordering::Equal)
-                    .then(b.0.cmp(&a.0))
-            })
-            .expect("known is non-empty");
+        let (best_slot, best_head) = choice::most_headroom(&known).expect("known is non-empty");
         if best_head > current_head {
             return self.perform_switch(roster, best_slot, "best", false);
         }

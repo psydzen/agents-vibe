@@ -143,7 +143,7 @@ profiles. It follows the session's rollout journal (`sessions/…/rollout-*.json
 working directory and the prompt after the last `--`). When Codex records a usage limit — a
 `token_count` event with `rate_limit_reached_type`, or a usage-limit `error` event — the
 supervisor marks the account limited until the reset (`limited.json` in the store; `pick`
-skips it), stops the CLI and runs `codex <flags> resume <thread> "<continue prompt>"` on the
+and `switch` skip it), stops the CLI and runs `codex <flags> resume <thread> "<continue prompt>"` on the
 account `pick` would choose. With no account left it exits 75.
 
 ## Dashboard (TUI)

@@ -132,7 +132,10 @@ fn a_usage_limit_resumes_the_thread_on_the_next_account() {
             CONTINUE_PROMPT
         ]
     );
-    assert_eq!(rotate::limited(&store).get(&1), Some(&4_102_444_800));
+    assert_eq!(
+        agents_vibe::choice::limited(&store).get(&1),
+        Some(&4_102_444_800)
+    );
     let queue = store.paths.session_dir(2, "b@x.com").join("queue_1.sqlite");
     assert!(fs::symlink_metadata(&queue).unwrap().is_symlink());
 }
