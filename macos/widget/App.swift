@@ -11,7 +11,24 @@ private enum CollectionError: Error, LocalizedError {
     }
 }
 
-private func collect() throws -> Snapshot {
+private func collect(force: Bool) throws -> Snapshot {
+    let files = FileManager.default
+    let directory = Snapshot.file.deletingLastPathComponent()
+    try files.createDirectory(at: directory, withIntermediateDirectories: true,
+                              attributes: [.posixPermissions: 0o700])
+    let lock = open(directory.appendingPathComponent("refresh.lock").path, O_CREAT | O_RDWR | O_CLOEXEC, 0o600)
+    guard lock >= 0 else { throw CollectionError.failed }
+    defer { close(lock) }
+    guard flock(lock, LOCK_EX) == 0 else { throw CollectionError.failed }
+
+    let started = Date()
+    let home = ProcessInfo.processInfo.environment["AGENTS_VIBE_HOME"].flatMap { $0.isEmpty ? nil : $0 }
+        ?? files.homeDirectoryForCurrentUser.appendingPathComponent(".agents-vibe").path
+    let roster = URL(fileURLWithPath: home).appendingPathComponent("sequence.json")
+    let changed = try? roster.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
+    if !force, let previous = Snapshot.read(), !previous.needsRefresh(at: started, rosterChanged: changed) {
+        return previous
+    }
     let cli = FileManager.default.homeDirectoryForCurrentUser
         .appendingPathComponent("Hustle/agents/bin/agents-vibe")
     guard FileManager.default.isExecutableFile(atPath: cli.path) else { throw CollectionError.missingBinary }
@@ -27,8 +44,9 @@ private func collect() throws -> Snapshot {
     task.waitUntilExit()
     guard task.terminationStatus == 0 else { throw CollectionError.failed }
     let list = try JSONDecoder().decode(AccountList.self, from: data)
-    let snapshot = Snapshot(collected: Date(), accounts: list.accounts)
+    let snapshot = Snapshot(collected: started, accounts: list.accounts)
     try snapshot.write()
+    WidgetCenter.shared.reloadTimelines(ofKind: Snapshot.kind)
     return snapshot
 }
 
@@ -45,18 +63,17 @@ final class Collector: NSObject, NSApplicationDelegate, ObservableObject {
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
 
-    func refresh() {
+    func refresh(force: Bool = false) {
         guard !busy else { return }
         timer?.invalidate()
         busy = true
         Task { [self] in
             let delay: TimeInterval
             do {
-                let result = try await Task.detached(priority: .utility) { try collect() }.value
+                let result = try await Task.detached(priority: .utility) { try collect(force: force) }.value
                 snapshot = result
                 delay = result.refreshInterval
                 message = nil
-                WidgetCenter.shared.reloadTimelines(ofKind: Snapshot.kind)
             } catch {
                 delay = Snapshot.retryInterval
                 message = (error as? CollectionError)?.errorDescription ?? "Usage refresh failed."
@@ -70,6 +87,20 @@ final class Collector: NSObject, NSApplicationDelegate, ObservableObject {
 }
 
 @main
+enum EntryPoint {
+    @MainActor static func main() async {
+        if CommandLine.arguments.dropFirst().first == "--background-refresh" {
+            do { _ = try collect(force: false) } catch { exit(EXIT_FAILURE) }
+            // Keep the one-shot process alive for the WidgetCenter connection round trip.
+            await withCheckedContinuation { completed in
+                WidgetCenter.shared.getCurrentConfigurations { _ in completed.resume() }
+            }
+        } else {
+            UsageApp.main()
+        }
+    }
+}
+
 struct UsageApp: App {
     @NSApplicationDelegateAdaptor(Collector.self) var collector
 
@@ -81,7 +112,7 @@ struct UsageApp: App {
                         Text("Updated \(date.formatted(date: .abbreviated, time: .shortened))")
                     }
                     Spacer()
-                    Button(collector.busy ? "Refreshing…" : "Refresh") { collector.refresh() }
+                    Button(collector.busy ? "Refreshing…" : "Refresh") { collector.refresh(force: true) }
                         .disabled(collector.busy)
                 }
                 if let message = collector.message { Text(message).foregroundStyle(.secondary) }

@@ -49,5 +49,11 @@ struct UsageChecks {
         precondition(restored.accounts[1].displayedUsage == nil && restored.accounts[1].status == "token expired")
         precondition(restored.accounts[2].fiveHourText == percent(.init(pct: 4)))
         precondition(restored.refreshInterval == Snapshot.retryInterval && snapshot.refreshInterval == Snapshot.interval)
+
+        // A renamed or added account is due immediately, even after a recent collection.
+        let later = start.addingTimeInterval(10)
+        precondition(snapshot.needsRefresh(at: later, rosterChanged: later))
+        precondition(!snapshot.needsRefresh(at: later, rosterChanged: start))
+        precondition(snapshot.needsRefresh(at: start.addingTimeInterval(Snapshot.interval), rosterChanged: nil))
     }
 }

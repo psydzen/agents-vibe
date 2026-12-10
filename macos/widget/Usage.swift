@@ -57,15 +57,16 @@ struct Snapshot: Codable {
         accounts.contains { $0.usageStatus == "unavailable" } ? Self.retryInterval : Self.interval
     }
 
+    func needsRefresh(at now: Date, rosterChanged: Date?) -> Bool {
+        now < collected || now.timeIntervalSince(collected) >= refreshInterval || (rosterChanged ?? .distantPast) > collected
+    }
+
     static func read() -> Self? {
         guard let data = try? Data(contentsOf: file) else { return nil }
         return try? JSONDecoder().decode(Self.self, from: data)
     }
 
     func write() throws {
-        let directory = Self.file.deletingLastPathComponent()
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true,
-                                               attributes: [.posixPermissions: 0o700])
         try JSONEncoder().encode(self).write(to: Self.file, options: .atomic)
     }
 

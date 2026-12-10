@@ -47,13 +47,14 @@ Add accounts, switch logins, and inspect limits without leaving the terminal.
 ## macOS desktop widget
 
 On macOS 14 or later, build the widget with the Xcode Command Line Tools.
-The companion app runs `~/Hustle/agents/bin/agents-vibe list --json --fetch-all` at launch
-and every 15 minutes while it is open. Install the CLI at that path first.
+The widget gets usage from `~/Hustle/agents/bin/agents-vibe list --json --fetch-all`.
+Install the CLI at that path first.
 
 ```sh
 macos/widget/build.sh
 mkdir -p ~/Applications
 ditto "target/macos-widget/Agents Vibe Usage.app" "$HOME/Applications/Agents Vibe Usage.app"
+macos/widget/enable-background.sh
 open "$HOME/Applications/Agents Vibe Usage.app"
 ```
 
@@ -65,9 +66,11 @@ the full list immediately. When a quota is unavailable, the app retries after th
 minutes. A `~` before a percentage marks the CLI's last known value. Open the app
 to see when it was measured.
 
-You can close the app window. Quitting the app stops collection and the widget keeps
-the last successful snapshot with its age. To resume automatically after signing in,
-add **Agents Vibe Usage** to **System Settings → General → Login Items**.
+The per-user launch agent runs at login, after roster changes (including renames), and
+checks every three minutes for a due refresh. Healthy usage is refreshed about every
+15 minutes, including when the app is closed. To remove the background job, run
+`launchctl bootout "gui/$(id -u)/local.agents-vibe.usage.refresh"` and delete
+`~/Library/LaunchAgents/local.agents-vibe.usage.refresh.plist`.
 The widget extension has read-only access to the snapshot in
 `~/Library/Application Support/Agents Vibe Widget/usage.json`.
 The build uses a local ad-hoc signature by default. To use your own signing identity,

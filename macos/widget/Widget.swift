@@ -25,7 +25,8 @@ struct Provider: TimelineProvider {
         for offset in 0..<12 {
             entries.append(Entry(date: Date(timeIntervalSince1970: nextSlot + Double(offset * 300)), snapshot: snapshot))
         }
-        completion(Timeline(entries: entries, policy: .atEnd))
+        let nextRefresh = now.addingTimeInterval(snapshot?.refreshInterval ?? Snapshot.retryInterval)
+        completion(Timeline(entries: entries, policy: .after(nextRefresh)))
     }
 }
 
