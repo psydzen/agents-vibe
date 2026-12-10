@@ -41,24 +41,29 @@ final class Collector: NSObject, NSApplicationDelegate, ObservableObject {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         refresh()
-        timer = Timer.scheduledTimer(withTimeInterval: Snapshot.interval, repeats: true) { [weak self] _ in
-            Task { @MainActor in self?.refresh() }
-        }
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
 
     func refresh() {
         guard !busy else { return }
+        timer?.invalidate()
         busy = true
-        Task {
-            defer { busy = false }
+        Task { [self] in
+            let delay: TimeInterval
             do {
-                snapshot = try await Task.detached(priority: .utility) { try collect() }.value
+                let result = try await Task.detached(priority: .utility) { try collect() }.value
+                snapshot = result
+                delay = result.refreshInterval
                 message = nil
                 WidgetCenter.shared.reloadTimelines(ofKind: Snapshot.kind)
             } catch {
+                delay = Snapshot.retryInterval
                 message = (error as? CollectionError)?.errorDescription ?? "Usage refresh failed."
+            }
+            busy = false
+            timer = Timer.scheduledTimer(withTimeInterval: delay, repeats: false) { [weak self] _ in
+                Task { @MainActor in self?.refresh() }
             }
         }
     }
@@ -84,8 +89,8 @@ struct UsageApp: App {
                     Table(accounts) {
                         TableColumn("Account", value: \.name)
                         TableColumn("Provider", value: \.provider)
-                        TableColumn("5h used") { Text(percent($0.usage?.fiveHour)) }
-                        TableColumn("7d used") { Text(percent($0.usage?.sevenDay)) }
+                        TableColumn("5h used", value: \.fiveHourText)
+                        TableColumn("7d used", value: \.sevenDayText)
                         TableColumn("Status", value: \.status)
                     }
                 } else if collector.snapshot != nil {

@@ -59,11 +59,11 @@ struct UsageView: View {
                                 if !compact { Text(account.provider.capitalized).foregroundStyle(.secondary) }
                                 Text(account.name).fontWeight(.medium)
                             }.frame(maxWidth: .infinity, alignment: .leading)
-                            if account.usage == nil {
+                            if account.displayedUsage == nil && !(compact && account.usageStatus == "unavailable") {
                                 Text(account.status).foregroundStyle(.secondary).gridCellColumns(2)
                             } else {
-                                Text(percent(account.usage?.fiveHour))
-                                Text(percent(account.usage?.sevenDay))
+                                Text(account.fiveHourText)
+                                Text(account.sevenDayText)
                             }
                         }
                     }
@@ -82,7 +82,13 @@ struct UsageView: View {
     }
 
     private func updatedTime(_ snapshot: Snapshot) -> some View {
-        Text(snapshot.collected, style: compact ? .time : .relative)
+        Group {
+            if snapshot.accounts.contains(where: \.isCached) {
+                Text("~ cached")
+            } else {
+                Text(snapshot.collected, style: compact ? .time : .relative)
+            }
+        }
             .font(.caption2).lineLimit(1)
             .foregroundStyle(entry.date.timeIntervalSince(snapshot.collected) > 2 * Snapshot.interval
                              ? Color.orange : Color.secondary)

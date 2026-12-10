@@ -61,7 +61,9 @@ Control-click the desktop, choose **Edit Widgets**, search for **Agents Vibe Usa
 and choose a size. The small square shows three accounts with their five-hour and
 seven-day usage percentages. Medium adds provider names and large fits eight accounts.
 Additional accounts rotate through in five-minute pages. Click the widget to see
-the full list immediately.
+the full list immediately. When a quota is unavailable, the app retries after three
+minutes. A `~` before a percentage marks the CLI's last known value. Open the app
+to see when it was measured.
 
 You can close the app window. Quitting the app stops collection and the widget keeps
 the last successful snapshot with its age. To resume automatically after signing in,

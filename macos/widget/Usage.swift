@@ -14,10 +14,25 @@ struct Account: Codable, Identifiable {
     let email: String
     let usage: Usage?
     let usageStatus: String
+    var lastGoodUsage: Usage?
+    var lastGoodFetchedAt: String?
 
     var id: Int { number }
     var name: String { alias ?? (email.isEmpty ? "Account #\(number)" : email) }
-    var status: String { usageStatus.replacingOccurrences(of: "_", with: " ") }
+    var isCached: Bool { usage == nil && usageStatus == "unavailable" && lastGoodUsage != nil }
+    var displayedUsage: Usage? { isCached ? lastGoodUsage : usage }
+    var fiveHourText: String { percentage(displayedUsage?.fiveHour) }
+    var sevenDayText: String { percentage(displayedUsage?.sevenDay) }
+
+    var status: String {
+        guard isCached else { return usageStatus.replacingOccurrences(of: "_", with: " ") }
+        guard let lastGoodFetchedAt, let date = try? Date(lastGoodFetchedAt, strategy: .iso8601) else { return "Cached" }
+        return "Cached · " + date.formatted(date: .abbreviated, time: .shortened)
+    }
+
+    private func percentage(_ window: Usage.Window?) -> String {
+        (isCached && window != nil ? "~" : "") + percent(window)
+    }
 }
 
 struct AccountList: Decodable {
@@ -27,6 +42,7 @@ struct AccountList: Decodable {
 struct Snapshot: Codable {
     static let kind = "AgentsVibeUsage"
     static let interval: TimeInterval = 15 * 60
+    static let retryInterval: TimeInterval = 3 * 60
 
     // NSHomeDirectory inside a widget points to its sandbox container.
     static var file: URL {
@@ -37,6 +53,9 @@ struct Snapshot: Codable {
 
     let collected: Date
     let accounts: [Account]
+    var refreshInterval: TimeInterval {
+        accounts.contains { $0.usageStatus == "unavailable" } ? Self.retryInterval : Self.interval
+    }
 
     static func read() -> Self? {
         guard let data = try? Data(contentsOf: file) else { return nil }

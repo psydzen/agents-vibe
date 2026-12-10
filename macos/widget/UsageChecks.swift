@@ -29,5 +29,25 @@ struct UsageChecks {
         // Given a first-run snapshot, when rendered, then it has no rows
         let empty = Snapshot(collected: start, accounts: [])
         precondition(empty.page(at: start, size: 2).rows.isEmpty)
+
+        // Given a failed refresh, an expired login and a recovered account
+        let response = """
+        {"accounts":[
+          {"number":1,"provider":"codex","email":"","usageStatus":"unavailable","usage":null,"lastGoodUsage":{"sevenDay":{"pct":31}},"lastGoodFetchedAt":"2026-12-09T22:00:00Z"},
+          {"number":2,"provider":"claude","email":"","usageStatus":"token_expired","usage":null,"lastGoodUsage":{"fiveHour":{"pct":70}}},
+          {"number":3,"provider":"codex","email":"","usageStatus":"ok","usage":{"fiveHour":{"pct":4}}}
+        ]}
+        """
+        // When the collector writes the snapshot and the widget reads it back
+        let mixed = try JSONDecoder().decode(AccountList.self, from: Data(response.utf8))
+        let encoded = try JSONEncoder().encode(Snapshot(collected: start, accounts: mixed.accounts))
+        let restored = try JSONDecoder().decode(Snapshot.self, from: encoded)
+        // Then only the unavailable account shows marked history, and the next retry is earlier
+        let stale = restored.accounts[0]
+        precondition(stale.sevenDayText == "~" + percent(.init(pct: 31)) && stale.fiveHourText == "—")
+        precondition(stale.status.hasPrefix("Cached · "))
+        precondition(restored.accounts[1].displayedUsage == nil && restored.accounts[1].status == "token expired")
+        precondition(restored.accounts[2].fiveHourText == percent(.init(pct: 4)))
+        precondition(restored.refreshInterval == Snapshot.retryInterval && snapshot.refreshInterval == Snapshot.interval)
     }
 }
