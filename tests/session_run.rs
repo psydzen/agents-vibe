@@ -218,12 +218,24 @@ fn bootstrap_writes_credentials_config_and_links() {
         json!({"items": ["AGENTS.md", "prompts", "skills"], "mode": "symlink"})
     );
 
-    // Every launch copies the config again and keeps the links.
-    fs::write(source.join("config.toml"), "model = \"gpt-6\"\n").unwrap();
+    let profile_config = r#"model = "gpt-5-profile"
+
+[projects."/work"]
+trust_level = "trusted"
+"#;
+    fs::write(profile.join("config.toml"), profile_config).unwrap();
+    let source_config = "model = \"gpt-6\"\n";
+    fs::write(source.join("config.toml"), source_config).unwrap();
     session::prepare_profile(&world.store, &world.roster, 2, ShareOptions::default()).unwrap();
     assert_eq!(
         fs::read_to_string(profile.join("config.toml")).unwrap(),
-        "model = \"gpt-6\"\n"
+        profile_config
+    );
+
+    session::prepare_profile(&world.store, &world.roster, 1, ShareOptions::default()).unwrap();
+    assert_eq!(
+        fs::read_to_string(world.profile(1).join("config.toml")).unwrap(),
+        source_config
     );
     assert!(is_symlink_to(
         &profile.join("prompts"),

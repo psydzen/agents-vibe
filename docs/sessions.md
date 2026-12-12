@@ -27,7 +27,10 @@ account per provider; when both apply, pass `codex`, `claude`, or an account.
 
 ## Shared settings and history
 
-Codex copies `config.toml` and shares `AGENTS.md`, `prompts/`, and `skills/`.
+Agents Vibe copies the base Codex `config.toml` when the profile has no config.
+After that, edit the profile's `config.toml` to change its settings. Agents Vibe
+keeps the file as Codex updates it, including folder trust decisions. Codex
+profiles also share `AGENTS.md`, `prompts/`, and `skills/`.
 Claude Code shares `settings.json`, `keybindings.json`, `CLAUDE.md`, `skills/`,
 `commands/`, and `agents/` from the default `~/.claude` directory. These are
 symlinks on macOS/Linux and copies updated at launch on Windows. `--no-share`

@@ -252,7 +252,7 @@ pub struct Prepared {
 
 /// Bootstrap or reuse the slot's profile: fold back tokens Codex rotated inside
 /// it, refresh an expiring token (best-effort), write `auth.json` from the
-/// slot, copy `config.toml`, and sync the shared items.
+/// slot, initialize a missing `config.toml`, and sync the shared items.
 pub fn prepare_profile(
     store: &Store,
     roster: &Roster,
@@ -306,18 +306,28 @@ fn prepare_profile_inner(
     AuthJson::from_value(stored).write(&profile.join("auth.json"))?;
 
     let source = source_home(store);
-    let config = source.join("config.toml");
-    match fs::read(&config) {
-        Ok(bytes) => {
-            let dest = profile.join("config.toml");
-            fsutil::atomic_write_private(&dest, &bytes)
-                .map_err(|err| fsutil::io_error(AgentsVibeError::Session, &dest, &err))?;
+    let profile_config = profile.join("config.toml");
+    match fs::symlink_metadata(&profile_config) {
+        Ok(_) => {}
+        Err(err) if err.kind() == io::ErrorKind::NotFound => {
+            let config = source.join("config.toml");
+            match fs::read(&config) {
+                Ok(bytes) => fsutil::init_private(&profile_config, &bytes).map_err(|err| {
+                    fsutil::io_error(AgentsVibeError::Session, &profile_config, &err)
+                })?,
+                Err(err) if err.kind() == io::ErrorKind::NotFound => {}
+                Err(err) => return Err(fsutil::io_error(AgentsVibeError::Session, &config, &err)),
+            }
         }
-        Err(err) if err.kind() == io::ErrorKind::NotFound => {}
         Err(err) => {
-            return Err(fsutil::io_error(AgentsVibeError::Session, &config, &err));
+            return Err(fsutil::io_error(
+                AgentsVibeError::Session,
+                &profile_config,
+                &err,
+            ));
         }
     }
+    crate::paths::Paths::validate_codex_config(&profile_config)?;
     notices.extend(sync_sharing(&profile, &source, opts)?);
     Ok(Prepared {
         reservation: None,

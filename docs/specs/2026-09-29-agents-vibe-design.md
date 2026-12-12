@@ -96,7 +96,7 @@ machine-wide login.
 | `--model NAMES` = per-model weekly `display_name`s | `--model NAMES` = `limit_name`s of model pools, matched case-insensitively; `all` = every pool |
 | restart follow-up: Keychain ~30 s / file no-restart | after a switch that changed the live file: if the managed app-server daemon is running it is restarted (`codex app-server daemon restart`) and the follow-up reads `Restarted the Codex app-server daemon — new and reconnecting Codex sessions use Account-N.`; otherwise `New account is active for the next Codex session — restart any running codex exec / --no-daemon session.` A refused restart is a warning naming the manual command; the switch still succeeds |
 | session profile `CLAUDE_CONFIG_DIR` | session profile `CODEX_HOME`; child launched as `codex --no-daemon …` when the installed Codex lists `--no-daemon` |
-| shared items `settings.json`, `CLAUDE.md`, `skills/`, `commands/`, `agents/` | `config.toml` (copied, every launch), `AGENTS.md`, `prompts/`, `skills/` (symlinked; copied on Windows) |
+| shared items `settings.json`, `CLAUDE.md`, `skills/`, `commands/`, `agents/` | `config.toml` (copied when absent in the profile), `AGENTS.md`, `prompts/`, `skills/` (symlinked; copied on Windows) |
 | history `projects/` + `history.jsonl` | `sessions/` + `history.jsonl` (POSIX symlink only) |
 | env scrub `ANTHROPIC_API_KEY`, `CLAUDE_CODE_OAUTH_TOKEN`, … | env scrub `OPENAI_API_KEY`, `CODEX_API_KEY` |
 | `'claude' was not found on PATH. Install Claude Code first.` | `'codex' was not found on PATH. Install the Codex CLI first.` |
@@ -327,8 +327,8 @@ all-above-threshold recovery-horizon escape, identity-conflict quarantine,
 
 - Profile dir `sessions/<n>-<slug(email)>/` (slug per cswap: NFC, keep ASCII alnum `._-`,
   else `_`). Bootstrap/reuse each launch: write `auth.json` from the slot (refreshing an
-  expiring token first, best-effort), copy `$CODEX_HOME/config.toml` (whole file; a
-  missing file yields none), link `AGENTS.md`, `prompts/`, `skills/` unless `--no-share`,
+  expiring token first, best-effort), seed a missing profile `config.toml` from the
+  base Codex home when available, preserve an existing profile config, link `AGENTS.md`, `prompts/`, `skills/` unless `--no-share`,
   link `sessions/` and `history.jsonl` with `--share-history` (POSIX only). Manifest
   `.agents-vibe-shared.json` `{"items":[…],"mode":"symlink"|"copy"}` prunes items no longer
   shared.

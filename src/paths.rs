@@ -217,8 +217,11 @@ impl Paths {
     /// absent or `"file"`. The keyring, `auto` and `ephemeral` stores bypass the file
     /// agents-vibe switches. A missing `config.toml` means the file store.
     pub fn validate_credential_store(&self) -> Result<()> {
-        let config_path = self.codex_config_file();
-        let Ok(raw) = std::fs::read_to_string(&config_path) else {
+        Self::validate_codex_config(&self.codex_config_file())
+    }
+
+    pub(crate) fn validate_codex_config(config_path: &Path) -> Result<()> {
+        let Ok(raw) = std::fs::read_to_string(config_path) else {
             return Ok(());
         };
         let config: toml::Value = toml::from_str(&raw).map_err(|err| {

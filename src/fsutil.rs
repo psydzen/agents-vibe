@@ -30,6 +30,22 @@ pub fn atomic_write(path: &Path, contents: &[u8], private_parent: bool) -> io::R
 
 /// Write into an existing directory without changing its permissions.
 pub(crate) fn persist_private(path: &Path, contents: &[u8]) -> io::Result<()> {
+    stage_private(path, contents)?
+        .persist(path)
+        .map_err(|err| err.error)?;
+    Ok(())
+}
+
+/// Initialize a private file in an existing directory, preserving any concurrent creation.
+pub(crate) fn init_private(path: &Path, contents: &[u8]) -> io::Result<()> {
+    match stage_private(path, contents)?.persist_noclobber(path) {
+        Ok(_) => Ok(()),
+        Err(err) if err.error.kind() == io::ErrorKind::AlreadyExists => Ok(()),
+        Err(err) => Err(err.error),
+    }
+}
+
+fn stage_private(path: &Path, contents: &[u8]) -> io::Result<tempfile::NamedTempFile> {
     let parent = path
         .parent()
         .filter(|p| !p.as_os_str().is_empty())
@@ -42,8 +58,7 @@ pub(crate) fn persist_private(path: &Path, contents: &[u8]) -> io::Result<()> {
     }
     tmp.write_all(contents)?;
     tmp.as_file().sync_all()?;
-    tmp.persist(path).map_err(|err| err.error)?;
-    Ok(())
+    Ok(tmp)
 }
 
 /// Atomic 0600 write inside a 0700 directory (everything under the backup store
