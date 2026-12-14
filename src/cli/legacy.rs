@@ -400,8 +400,9 @@ Commands:
   agents-vibe disable <num|email>        hold an account out of auto-rotation
   agents-vibe enable <num|email>         return a disabled account to rotation
   agents-vibe run <num|email> [-- ...]   run as an account, this terminal only
-  agents-vibe run --rotate [num|codex] [-- ...]
-                                  run Codex and resume on the next account at a usage limit
+  agents-vibe run --rotate [num|codex|claude] [--json] [-- ...]
+                                  resume on the next account at a usage limit
+  agents-vibe doctor                     inspect profile sharing and configuration
   agents-vibe pick codex|claude [--json] print the account with the most quota left
   agents-vibe run                        run the current dir's mapped account
   agents-vibe env <num|email>            print the provider home export for an account

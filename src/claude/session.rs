@@ -21,7 +21,6 @@ use crate::store::{Store, credentials, ensure_private_dir};
 use std::time::Duration;
 
 pub const SHARED_ITEMS: &[&str] = &[
-    "settings.json",
     "keybindings.json",
     "CLAUDE.md",
     "skills",
@@ -342,7 +341,7 @@ impl Drop for LaunchReservation {
     }
 }
 
-fn mark_launch(profile: &Path) -> Result<LaunchReservation> {
+pub(crate) fn mark_launch(profile: &Path) -> Result<LaunchReservation> {
     let marker = profile
         .join(".agents-vibe-launches")
         .join(format!("{}.json", std::process::id()));

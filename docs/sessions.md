@@ -27,24 +27,39 @@ account per provider; when both apply, pass `codex`, `claude`, or an account.
 
 ## Shared settings and history
 
-Agents Vibe copies the base Codex `config.toml` when the profile has no config.
-After that, edit the profile's `config.toml` to change its settings. Agents Vibe
-keeps the file as Codex updates it, including folder trust decisions. Codex
-profiles also share `AGENTS.md`, `prompts/`, and `skills/`.
-Claude Code shares `settings.json`, `keybindings.json`, `CLAUDE.md`, `skills/`,
-`commands/`, and `agents/` from the default `~/.claude` directory. These are
-symlinks on macOS/Linux and copies updated at launch on Windows. `--no-share`
-removes managed shares and keeps local profile files.
+Agents Vibe merges updates from the base `config.toml` (Codex) or `settings.json`
+(Claude Code) into each profile at launch. The profile keeps its own edits. If
+both files change the same setting, the profile value takes precedence and the
+launch reports the key. Codex shares `AGENTS.md`, `hooks.json`, `prompts/`,
+`skills/`, and queue databases from its base home. Claude Code shares
+`keybindings.json`, `CLAUDE.md`, `skills/`, `commands/`, and `agents/` from its
+base home. Claude Code installs missing user-scoped plugins into the profile.
+Use `agents-vibe doctor` to check shared links, settings snapshots, and missing
+Claude plugins. `--no-share` skips configuration merging and plugin installation
+and removes the managed customization links.
 
-History stays separate by default. `--share-history` shares it on macOS/Linux;
-for Claude Code, existing profile transcripts and prompt history are merged
-before linking `projects/` and `history.jsonl`. This flag is independent of
-`--no-share`. Windows does not support history sharing.
+History stays separate by default. On macOS and Linux, `--share-history` imports
+existing Codex rollouts and indexes into the base home before linking them.
+It leaves a backup of the original profile history. If two rollouts occupy
+the same path and differ, the import stops at that file and preserves both copies.
+For Claude Code, existing transcripts and prompt history are merged before
+linking `projects/` and `history.jsonl`. History sharing works independently
+of `--no-share`.
+
+`agents-vibe run --rotate codex` and `agents-vibe run --rotate claude` share
+history automatically. When the provider records a usage limit, Agents Vibe
+holds that account out of rotation until reset and resumes the same conversation
+on the next eligible account. You can also select the starting account by number
+or alias. Add `--json` to write rotation events as JSONL to stderr in the same
+schema that `agents-vibe auto --json` uses. `agents-vibe list` displays the limit
+hold, and JSON account rows include `limitedUntil` while the hold is active.
 
 ## Login and profile lifecycle
 
 Like cswap, selecting the active default login without a preset provider home
-launches the CLI directly. `--require-session` refuses that fast path. Isolated
+launches the CLI directly. For Codex, `--share-history` prepares the isolated
+profile so its existing history can be imported. `--require-session` refuses
+the direct launch. Isolated
 Claude sessions require an OAuth login or setup token; managed API keys are not
 supported. Authentication override variables are removed for an isolated launch.
 

@@ -32,9 +32,12 @@ struct RunArgs {
     /// Refuse the plain default-login fast path
     #[arg(long)]
     require_session: bool,
-    /// Codex only: when the account reaches its usage limit, mark it until the reset and resume the thread on the account with the most quota left (`codex` or no account: start on that account too). Shares history.
+    /// Resume the same session on another account when Codex or Claude reaches a usage limit. Shares history.
     #[arg(long)]
     rotate: bool,
+    /// Write rotation decision events as JSONL to stderr
+    #[arg(long, requires = "rotate")]
+    json: bool,
     /// Don't share settings and instructions from the provider home into the session profile (and remove previously shared items)
     #[arg(long)]
     no_share: bool,
@@ -168,7 +171,7 @@ pub fn run_cmd(argv: Vec<String>) -> i32 {
     }
     enable_debug(args.debug);
     if args.rotate {
-        return run_rotating(args.account.as_deref(), tail);
+        return run_rotating(args, tail);
     }
     let opts = ShareOptions {
         share: !args.no_share,
@@ -203,19 +206,24 @@ pub fn run_cmd(argv: Vec<String>) -> i32 {
     }
 }
 
-fn run_rotating(account: Option<&str>, tail: Vec<String>) -> i32 {
+fn run_rotating(args: RunArgs, tail: Vec<String>) -> i32 {
     let result = (|| -> Result<i32> {
         let (store, roster) = open_store(false)?;
-        store.paths.validate_credential_store()?;
-        let first = crate::rotate::first_slot(&store, &roster, account)?;
+        let first = crate::rotate::first_slot(&store, &roster, args.account.as_deref())?;
+        let provider = roster
+            .record(first)
+            .ok_or_else(|| crate::errors::AgentsVibeError::session("Account disappeared"))?
+            .provider;
         let cwd = cwd()?;
-        crate::rotate::supervise(
+        crate::rotate::supervise_with(
             &store,
             &HostEnv::detect(),
             first,
             tail,
             &cwd,
-            crate::rotate::next_by_usage(&store, Provider::Codex),
+            crate::rotate::next_by_usage(&store, provider),
+            !args.no_share,
+            args.json,
         )
     })();
     result.unwrap_or_else(|err| report(&err))

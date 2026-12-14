@@ -86,12 +86,17 @@ pub fn limited(store: &Store) -> BTreeMap<u32, i64> {
 
 /// Keep `slot` out of rotation until `until` (Unix seconds).
 pub fn mark_limited(store: &Store, slot: u32, until: i64) -> Result<()> {
+    let path = limited_file(store);
+    let _lock = fsutil::FileLock::acquire(
+        &store.paths.backup_root.join(".limited.lock"),
+        fsutil::FileLock::DEFAULT_TIMEOUT,
+    )?;
     let mut marks: Map<String, Value> = limited(store)
         .into_iter()
         .map(|(s, u)| (s.to_string(), json!(u)))
         .collect();
-    marks.insert(slot.to_string(), json!(until));
-    let path = limited_file(store);
+    let mark = marks.entry(slot.to_string()).or_insert(Value::Null);
+    *mark = json!(mark.as_i64().unwrap_or_default().max(until));
     fsutil::write_json_private(&path, &Value::Object(marks))
         .map_err(|err| fsutil::io_error(AgentsVibeError::Session, &path, &err))
 }

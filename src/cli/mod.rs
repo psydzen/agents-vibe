@@ -49,6 +49,18 @@ pub fn run_with(argv: Vec<String>) -> i32 {
                 return list::roster_cmd().unwrap_or_else(|err| report_error(&err, false));
             }
             "run" => return session::run_cmd(rest),
+            "doctor" => {
+                if rest == ["--help"] || rest == ["-h"] {
+                    println!("usage: agents-vibe doctor");
+                    return 0;
+                }
+                if !rest.is_empty() {
+                    return usage_error("doctor takes no arguments");
+                }
+                return crate::profile_sync::doctor()
+                    .map(|()| 0)
+                    .unwrap_or_else(|err| report_error(&err, false));
+            }
             "pick" => return crate::rotate::pick_cmd(rest),
             "env" => return session::env_cmd(rest),
             "auto" => return auto::run(rest),

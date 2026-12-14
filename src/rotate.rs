@@ -1,16 +1,6 @@
-//! Account rotation for unattended Codex sessions: `agents-vibe pick` and
-//! `agents-vibe run --rotate`.
-//!
-//! `pick` names the account of a provider with the most remaining quota, by the
-//! same usage data as `list`, skipping disabled accounts and accounts marked
-//! limited. `run --rotate` supervises one Codex session: it follows the
-//! session's rollout journal, and when Codex records that the account reached
-//! its usage limit (a `token_count` event with `rate_limit_reached_type`, or a
-//! usage-limit `error` event), it marks the account limited until the reset,
-//! stops the CLI, picks the next account and resumes the same thread there.
-//! History (`sessions/`) and the message queue database are shared between
-//! profiles, so the resumed thread and `codex queue` work on any account.
+//! Account selection and supervised session rotation for Codex and Claude.
 
+use std::collections::BTreeMap;
 use std::fs;
 use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
@@ -19,20 +9,23 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use serde_json::{Value, json};
 
+use crate::autoswitch::{Event, Trigger, write_event};
 use crate::choice;
-use crate::collect::{CollectMode, entry_headroom};
+use crate::claude::{keychain::SystemSecurity, transcript};
+use crate::collect::{ClaudeRefreshGuard, CollectMode, entry_headroom};
 use crate::errors::{AgentsVibeError, Result};
-use crate::model::Roster;
+use crate::model::{AccountRef, NormalizedUsage, Roster};
 use crate::provider::Provider;
 use crate::session::{self, HostEnv, RunTarget, ShareOptions};
 use crate::store::Store;
+use crate::store::usage_store::UsageStore;
 use crate::switcher::Switcher;
 
 /// Message the resumed session receives after a rotation.
 pub const CONTINUE_PROMPT: &str = "The previous account hit its usage limit; this session now runs on another account. Continue the task from where you stopped.";
 
 /// How long a limit without a reset time keeps an account out of rotation.
-const DEFAULT_HOLD_S: i64 = 3600;
+pub(crate) const DEFAULT_HOLD_S: i64 = 3600;
 const POLL: Duration = Duration::from_millis(500);
 const STOP_GRACE: Duration = Duration::from_secs(5);
 
@@ -51,38 +44,115 @@ pub type Standing = (u32, Option<f64>);
 /// sequence order), skipping `exclude`, then the first with unknown usage.
 /// Accounts at their limit (headroom ≤ 0) are never chosen.
 pub fn choose(standings: &[Standing], exclude: &[u32]) -> Option<u32> {
-    let open: Vec<&Standing> = standings
-        .iter()
-        .filter(|(slot, head)| !exclude.contains(slot) && head.is_none_or(|h| h > 0.0))
-        .collect();
-    let known: Vec<(u32, f64)> = open
-        .iter()
-        .filter_map(|(s, h)| h.map(|h| (*s, h)))
-        .collect();
-    choice::most_headroom(&known)
+    ordered(
+        standings
+            .iter()
+            .copied()
+            .filter(|(slot, _)| !exclude.contains(slot)),
+        true,
+    )
+    .first()
+    .copied()
+}
+
+pub(crate) fn ordered(
+    standings: impl IntoIterator<Item = Standing>,
+    allow_unknown: bool,
+) -> Vec<u32> {
+    let (mut known, unknown): (Vec<_>, Vec<_>) = standings
+        .into_iter()
+        .filter(|(_, headroom)| headroom.is_none_or(|h| h > 0.0))
+        .partition(|(_, headroom)| headroom.is_some());
+    known.sort_by(|a, b| {
+        b.1.partial_cmp(&a.1)
+            .unwrap_or(std::cmp::Ordering::Equal)
+            .then(a.0.cmp(&b.0))
+    });
+    known
+        .into_iter()
         .map(|(slot, _)| slot)
-        .or_else(|| {
-            open.iter()
-                .find(|(_, head)| head.is_none())
-                .map(|(s, _)| *s)
-        })
+        .chain(
+            unknown
+                .into_iter()
+                .filter(|_| allow_unknown)
+                .map(|(slot, _)| slot),
+        )
+        .collect()
+}
+
+pub(crate) fn eligible(
+    store: &Store,
+    roster: &Roster,
+    slot: u32,
+    guard: Option<&ClaudeRefreshGuard>,
+) -> bool {
+    choice::unavailable(store, roster, slot).is_none()
+        && guard.is_none_or(|guard| guard.allows_slot(store, slot))
+}
+
+pub(crate) fn limit_until(store: &Store, slot: u32, reset: Option<i64>, now: i64) -> Result<()> {
+    choice::mark_limited(
+        store,
+        slot,
+        reset
+            .filter(|until| *until > now)
+            .unwrap_or(now + DEFAULT_HOLD_S),
+    )
+}
+
+pub(crate) fn switch_event(
+    trigger: Trigger,
+    from: Option<AccountRef>,
+    to: Option<AccountRef>,
+    warnings: Vec<String>,
+    dry_run: bool,
+) -> Event {
+    Event::Switch {
+        trigger,
+        from,
+        to,
+        warnings,
+        dry_run,
+    }
 }
 
 /// Enabled accounts of `provider` with stored credentials and no limit mark,
 /// with their remaining quota from the usage data `list` shows.
 pub fn standings(store: &Store, provider: Provider) -> Result<Vec<Standing>> {
-    let switcher = Switcher::open(Store::open(store.paths.clone()));
+    provider_standings(store, provider, false)
+}
+
+fn provider_standings(store: &Store, provider: Provider, rotating: bool) -> Result<Vec<Standing>> {
+    let mut paths = store.paths.clone();
+    if rotating {
+        paths.use_default_claude_login();
+    }
+    let switcher = Switcher::open(Store::open(paths));
+    let store = &switcher.store;
     let roster = crate::store::roster::read_or_empty(&store.paths)?;
     let models = switcher.settings.autoswitch.model_names();
     let Some(snapshot) = switcher.list_snapshot(CollectMode::OnDemand)? else {
         return Ok(Vec::new());
     };
+    let guard = (rotating && provider == Provider::Claude)
+        .then(|| ClaudeRefreshGuard::read(store, &roster, &SystemSecurity));
+    let state = crate::store::state::read(&store.paths);
     Ok(snapshot
         .rows
         .iter()
         .filter(|row| {
             row.record.provider == provider
-                && choice::unavailable(store, &roster, row.slot).is_none()
+                && eligible(store, &roster, row.slot, guard.as_ref())
+                && (!rotating
+                    || !state
+                        .quarantine
+                        .get(&row.slot.to_string())
+                        .is_some_and(|entry| {
+                            entry.email == row.record.email
+                                && entry.refresh_token_fingerprint
+                                    == crate::store::credentials::slot_fingerprint(store, row.slot)
+                        }))
+                && !(rotating && provider == Provider::Claude && row.record.is_api_key())
         })
         .map(|row| (row.slot, entry_headroom(&row.usage, &models)))
         .collect())
@@ -296,6 +366,9 @@ fn rollout_of(sessions: &Path, id: &str) -> Option<PathBuf> {
 
 /// Follows one session's rollout: finds it, then reads appended lines.
 struct Journal {
+    provider: Provider,
+    existing: BTreeMap<PathBuf, u64>,
+    resume_picker: bool,
     sessions: PathBuf,
     claims: PathBuf,
     since: SystemTime,
@@ -307,14 +380,40 @@ struct Journal {
 }
 
 impl Journal {
-    fn new(store: &Store, home: &Path, cwd: &Path, prompt: &str, thread: Option<String>) -> Self {
-        let sessions = home.join("sessions");
-        let file = thread.as_deref().and_then(|id| rollout_of(&sessions, id));
+    fn new(
+        store: &Store,
+        home: &Path,
+        cwd: &Path,
+        prompt: &str,
+        thread: Option<String>,
+        provider: Provider,
+        resume_picker: bool,
+    ) -> Self {
+        let (sessions, existing) = match provider {
+            Provider::Codex => (home.join("sessions"), BTreeMap::new()),
+            Provider::Claude => {
+                let sessions = home.join("projects");
+                let files = transcript::transcripts(&sessions, UNIX_EPOCH)
+                    .into_iter()
+                    .filter_map(|path| {
+                        let len = fs::metadata(&path).ok()?.len();
+                        Some((path, len))
+                    })
+                    .collect();
+                (sessions, files)
+            }
+        };
+        let file = thread
+            .as_deref()
+            .and_then(|id| journal_of(provider, &sessions, id));
         let offset = file
             .as_ref()
             .and_then(|f| fs::metadata(f).ok())
             .map_or(0, |m| m.len());
         Self {
+            provider,
+            existing,
+            resume_picker,
             sessions,
             claims: store.paths.backup_root.join("rotate"),
             since: SystemTime::now() - Duration::from_secs(2),
@@ -333,17 +432,41 @@ impl Journal {
             return;
         }
         if let Some(id) = self.thread.clone() {
-            self.file = rollout_of(&self.sessions, &id);
+            self.file = journal_of(self.provider, &self.sessions, &id);
             return;
         }
         let _ = fs::create_dir_all(&self.claims);
-        for path in recent_rollouts(&self.sessions, self.since) {
-            let Some((id, cwd)) = session_meta(&path) else {
+        let candidates = match self.provider {
+            Provider::Codex => recent_rollouts(&self.sessions, self.since),
+            Provider::Claude => transcript::transcripts(&self.sessions, self.since),
+        };
+        for path in candidates {
+            let offset = match self.existing.get(&path) {
+                Some(&offset)
+                    if self.resume_picker
+                        && fs::metadata(&path).is_ok_and(|meta| meta.len() > offset) =>
+                {
+                    offset
+                }
+                Some(_) => continue,
+                None => 0,
+            };
+            let id = match self.provider {
+                Provider::Codex => session_meta(&path).and_then(|(id, cwd)| {
+                    (cwd == self.cwd && mentions(&path, &self.prompt)).then_some(id)
+                }),
+                Provider::Claude => {
+                    transcript::identify(&path, offset, &self.cwd, self.prompt.trim())
+                }
+            };
+            let Some(id) = id.filter(|id| {
+                !id.is_empty()
+                    && id
+                        .bytes()
+                        .all(|ch| ch.is_ascii_alphanumeric() || b"-_".contains(&ch))
+            }) else {
                 continue;
             };
-            if cwd != self.cwd || !mentions(&path, &self.prompt) {
-                continue;
-            }
             let claim = self.claims.join(&id);
             let mine = fs::read_to_string(&claim)
                 .is_ok_and(|pid| pid.trim() == std::process::id().to_string());
@@ -357,13 +480,14 @@ impl Journal {
                 let _ = fs::write(&claim, std::process::id().to_string());
                 self.thread = Some(id);
                 self.file = Some(path);
+                self.offset = offset;
                 return;
             }
         }
     }
 
     /// The reset time of a limit recorded since the last call.
-    fn poll(&mut self) -> Option<i64> {
+    fn poll(&mut self, usage: Option<&NormalizedUsage>) -> Option<i64> {
         self.find();
         let file = self.file.as_ref()?;
         let mut handle = fs::File::open(file).ok()?;
@@ -377,7 +501,14 @@ impl Journal {
         // Only whole lines: a half-written line is read again next time.
         let end = text.rfind('\n').map_or(0, |i| i + 1);
         self.offset += end as u64;
-        text[..end].lines().filter_map(limit_reset).max()
+        let now = now_s();
+        text[..end]
+            .lines()
+            .filter_map(|line| match self.provider {
+                Provider::Codex => limit_reset(line),
+                Provider::Claude => transcript::limit_reset(line, usage, now, DEFAULT_HOLD_S),
+            })
+            .max()
     }
 }
 
@@ -398,31 +529,48 @@ pub fn resume_tail(tail: &[String], thread: &str) -> Vec<String> {
     flags
 }
 
-/// Link the source home's message queue databases into a profile, so
-/// `codex queue` from any account reaches a thread running on this one.
-fn share_queue(source: &Path, home: &Path) {
-    if source == home {
-        return;
+fn journal_of(provider: Provider, sessions: &Path, id: &str) -> Option<PathBuf> {
+    match provider {
+        Provider::Codex => rollout_of(sessions, id),
+        Provider::Claude => transcript::transcripts(sessions, UNIX_EPOCH)
+            .into_iter()
+            .find(|path| path.file_stem().is_some_and(|stem| stem == id)),
     }
-    for entry in fs::read_dir(source).into_iter().flatten().flatten() {
-        let name = entry.file_name().to_string_lossy().into_owned();
-        if !(name.starts_with("queue_") && name.ends_with(".sqlite")) {
-            continue;
+}
+
+/// The Claude CLI uses --resume as an option, followed by the conversation ID.
+fn claude_args(tail: &[String]) -> (Vec<String>, Option<String>, Option<String>) {
+    let (mut flags, mut prompt) = split_prompt(tail);
+    let mut resume = None;
+    if let Some(index) = flags.iter().position(|arg| arg.starts_with("--resume=")) {
+        let option = flags.remove(index);
+        resume = option.split_once('=').map(|(_, id)| id.to_owned());
+    } else if let Some(index) = flags
+        .iter()
+        .position(|arg| arg == "--resume" || arg == "-r")
+    {
+        flags.remove(index);
+        if flags.get(index).is_some_and(|arg| !arg.starts_with('-')) {
+            resume = Some(flags.remove(index));
         }
-        let dest = home.join(&name);
-        match fs::symlink_metadata(&dest) {
-            Ok(meta) if meta.is_symlink() => continue,
-            Ok(_) => {
-                for suffix in ["", "-wal", "-shm"] {
-                    let own = home.join(format!("{name}{suffix}"));
-                    let _ = fs::rename(&own, home.join(format!("{name}{suffix}.own")));
-                }
+    }
+    flags.retain(|arg| !matches!(arg.as_str(), "--continue" | "-c" | "--fork-session"));
+    if prompt.is_none() {
+        // A leading positional prompt or one after a switch is also valid.
+        let last_is_prompt = match flags.as_slice() {
+            [only] => !only.starts_with('-'),
+            [.., before, last] => {
+                !last.starts_with('-')
+                    && (!before.starts_with('-')
+                        || matches!(before.as_str(), "--print" | "-p" | "--verbose"))
             }
-            Err(_) => {}
+            [] => false,
+        };
+        if last_is_prompt {
+            prompt = flags.pop();
         }
-        #[cfg(unix)]
-        let _ = std::os::unix::fs::symlink(entry.path(), &dest);
     }
+    (flags, prompt, resume)
 }
 
 fn status_code(status: ExitStatus) -> i32 {
@@ -470,129 +618,215 @@ fn spawn(command: &mut Command) -> Result<Child> {
     })
 }
 
-/// Run Codex as `first` and move the session to another account each time
-/// the current one reaches its usage limit. `next` picks the following
-/// account, given the slots already tried; `None` ends the session with 75.
+/// Run as `first` and resume the same conversation on another account at a limit.
 pub fn supervise(
     store: &Store,
     host: &HostEnv,
     first: u32,
     tail: Vec<String>,
     cwd: &Path,
-    mut next: impl FnMut(&[u32]) -> Option<u32>,
+    next: impl FnMut(&[u32]) -> Option<u32>,
 ) -> Result<i32> {
-    let (_, prompt) = split_prompt(&tail);
+    supervise_with(store, host, first, tail, cwd, next, true, false)
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn supervise_with(
+    store: &Store,
+    host: &HostEnv,
+    first: u32,
+    tail: Vec<String>,
+    cwd: &Path,
+    mut next: impl FnMut(&[u32]) -> Option<u32>,
+    share: bool,
+    json: bool,
+) -> Result<i32> {
+    let roster = crate::store::roster::read_or_empty(&store.paths)?;
+    let record = roster
+        .record(first)
+        .ok_or_else(|| AgentsVibeError::session("Account disappeared"))?;
+    let provider = record.provider;
+    let (flags, prompt, mut thread) = match provider {
+        Provider::Codex => {
+            let (_, prompt) = split_prompt(&tail);
+            (Vec::new(), prompt, None)
+        }
+        Provider::Claude => claude_args(&tail),
+    };
+    let resume_picker = provider == Provider::Claude
+        && thread.is_none()
+        && tail
+            .iter()
+            .take_while(|arg| arg.as_str() != "--")
+            .any(|arg| matches!(arg.as_str(), "--continue" | "-c" | "--resume" | "-r"));
     let opts = ShareOptions {
-        share: true,
+        share,
         share_history: true,
     };
-    let _ = fs::create_dir_all(store.paths.codex_home.join("sessions"));
+    if provider == Provider::Codex {
+        let dir = store.paths.codex_base_home.join("sessions");
+        fs::create_dir_all(&dir)
+            .map_err(|err| crate::fsutil::io_error(AgentsVibeError::Session, &dir, &err))?;
+    }
     #[cfg(unix)]
     unsafe {
         libc::signal(libc::SIGINT, libc::SIG_IGN);
         libc::signal(libc::SIGQUIT, libc::SIG_IGN);
     }
     let mut slot = first;
-    let mut args = tail;
-    let mut thread: Option<String> = None;
+    let mut args = tail.clone();
     let mut tried = vec![first];
+    let emit = |event: Event| write_event(&mut std::io::stderr().lock(), &event, provider, json);
     loop {
         let roster = crate::store::roster::read_or_empty(&store.paths)?;
-        let mut launch = session::plan_launch(
-            store,
-            &roster,
-            host,
-            RunTarget::Slot(slot),
-            args.clone(),
-            opts,
-            false,
-        )?;
-        let home = launch.session.as_ref().map_or_else(
-            || store.paths.codex_home.clone(),
-            |(_, profile)| profile.clone(),
-        );
-        share_queue(&store.paths.codex_home, &home);
+        let record = roster
+            .record(slot)
+            .filter(|record| record.provider == provider)
+            .ok_or_else(|| {
+                AgentsVibeError::session(format!("Account-{slot} changed during rotation"))
+            })?;
+        let target = match provider {
+            Provider::Codex => RunTarget::Slot(slot),
+            Provider::Claude => RunTarget::Isolated(slot),
+        };
+        let mut launch = session::plan_launch(store, &roster, host, target, args, opts, false)?;
+        launch.command.current_dir(cwd);
+        let home = launch
+            .session
+            .as_ref()
+            .map_or(&store.paths.codex_home, |(_, profile)| profile);
+        if let Some((_, profile)) = &launch.session {
+            let history = match provider {
+                Provider::Codex => store.paths.codex_base_home.join("sessions"),
+                Provider::Claude => store.paths.claude_default_home.join("projects"),
+            };
+            if fs::read_link(profile.join(history.file_name().unwrap()))
+                .ok()
+                .as_deref()
+                != Some(history.as_path())
+            {
+                return Err(AgentsVibeError::session(format!(
+                    "{provider} rotation requires shared session history."
+                )));
+            }
+        }
         for line in &launch.notices {
-            eprintln!("{line}");
+            if json {
+                emit(Event::ConfigWarning {
+                    message: line.clone(),
+                });
+            } else {
+                eprintln!("{line}");
+            }
         }
         let mut journal = Journal::new(
             store,
-            &home,
+            home,
             cwd,
             prompt.as_deref().unwrap_or_default(),
             thread.clone(),
+            provider,
+            resume_picker,
         );
+        let usage = if provider == Provider::Claude {
+            UsageStore::new(&store.paths)
+                .entries(
+                    &[(slot, record.identity())].into_iter().collect(),
+                    now_s() as f64,
+                )
+                .remove(&slot)
+                .and_then(|entry| entry.last_good)
+        } else {
+            None
+        };
         let mut child = spawn(&mut launch.command)?;
         let (status, reset) = loop {
-            if let Some(reset) = journal.poll() {
+            if let Some(reset) = journal.poll(usage.as_ref()) {
                 stop(&mut child);
                 break (None, Some(reset));
             }
             match child.try_wait() {
-                Ok(Some(status)) => break (Some(status), journal.poll()),
+                Ok(Some(status)) => break (Some(status), journal.poll(usage.as_ref())),
                 Ok(None) => std::thread::sleep(POLL),
                 Err(err) => {
+                    stop(&mut child);
                     return Err(AgentsVibeError::session(format!(
                         "lost the CLI process: {err}"
                     )));
                 }
             }
         };
+        drop(launch);
         let Some(reset) = reset else {
             return Ok(status.map_or(1, status_code));
         };
-        choice::mark_limited(store, slot, reset)?;
-        let Some(id) = journal.thread.clone() else {
-            eprintln!(
-                "agents-vibe: Account-{slot} reached its usage limit, but its thread is unknown; not resuming."
-            );
+        limit_until(store, slot, Some(reset), now_s())?;
+        let Some(id) = journal.thread else {
+            emit(Event::NoSwitch {
+                reason: "unknown-session".into(),
+                detail: format!("Account-{slot} reached its usage limit"),
+            });
             return Ok(75);
         };
         let Some(following) = next(&tried) else {
-            eprintln!(
-                "agents-vibe: Account-{slot} reached its usage limit and no other account has quota left."
-            );
+            emit(Event::NoSwitch {
+                reason: "no-candidates".into(),
+                detail: "no other switchable account".into(),
+            });
             return Ok(75);
         };
-        eprintln!(
-            "agents-vibe: Account-{slot} reached its usage limit; resuming thread {id} on Account-{following}."
-        );
+        let to = crate::store::roster::read_or_empty(&store.paths)?
+            .record(following)
+            .filter(|record| record.provider == provider)
+            .map(|record| AccountRef {
+                number: Some(following),
+                email: record.email.clone(),
+            })
+            .ok_or_else(|| AgentsVibeError::session("The next account changed during rotation"))?;
+        emit(switch_event(
+            Trigger::AtLimit,
+            Some(AccountRef {
+                number: Some(slot),
+                email: record.email.clone(),
+            }),
+            Some(to),
+            Vec::new(),
+            false,
+        ));
         tracing::info!(
-            "rotate: Account-{slot} limited until {reset}; thread {id} → Account-{following}"
+            "rotate: Account-{slot} limited until {reset}; session {id} → Account-{following}"
         );
         tried.push(following);
         slot = following;
         thread = Some(id.clone());
-        args = resume_tail(&args, &id);
+        args = match provider {
+            Provider::Codex => resume_tail(&tail, &id),
+            Provider::Claude => {
+                let mut args = flags.clone();
+                args.extend(["--resume".into(), id, CONTINUE_PROMPT.into()]);
+                args
+            }
+        };
     }
 }
 
 /// The `next` of `supervise` for the CLI: best remaining quota by `list` data.
 pub fn next_by_usage(store: &Store, provider: Provider) -> impl FnMut(&[u32]) -> Option<u32> + '_ {
     move |tried: &[u32]| {
-        let standings = standings(store, provider).unwrap_or_default();
+        let standings = provider_standings(store, provider, true).unwrap_or_default();
         choose(&standings, tried)
     }
 }
 
-/// `run --rotate` target: an account of Codex, or `codex` for `pick`'s choice.
+/// Select the initial slot, accepting a provider name or an explicit account.
 pub fn first_slot(store: &Store, roster: &Roster, account: Option<&str>) -> Result<u32> {
-    match account {
-        None | Some("codex") => choose(&standings(store, Provider::Codex)?, &[])
-            .ok_or_else(|| AgentsVibeError::session("No Codex account has quota left.")),
-        Some(name) => {
-            let slot = crate::store::roster::resolve_slot(roster, name)?;
-            if roster
-                .record(slot)
-                .is_none_or(|r| r.provider != Provider::Codex)
-            {
-                return Err(AgentsVibeError::session(
-                    "--rotate supports Codex accounts only.",
-                ));
-            }
-            Ok(slot)
-        }
+    let name = account.unwrap_or("codex");
+    if let Some(provider) = Provider::parse_selector(name) {
+        return choose(&provider_standings(store, provider, true)?, &[]).ok_or_else(|| {
+            AgentsVibeError::session(format!("No {provider} account has quota left."))
+        });
     }
+    crate::store::roster::resolve_slot(roster, name)
 }
 
 #[cfg(test)]

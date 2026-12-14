@@ -216,6 +216,7 @@ pub fn list_lines_for(
     only: Option<Provider>,
 ) -> Vec<Line> {
     let now = now_unix();
+    let limited = crate::choice::limited(&switcher.store);
     let present: Vec<Provider> = Provider::ALL
         .into_iter()
         .filter(|p| snapshot.rows.iter().any(|r| r.record.provider == *p))
@@ -243,7 +244,14 @@ pub fn list_lines_for(
             .collect();
         let count = rows.len();
         for (i, row) in rows.into_iter().enumerate() {
-            lines.push(account_line(row));
+            let mut line = account_line(row);
+            if let Some(&reset) = limited.get(&row.slot) {
+                line = line.push(
+                    Style::Muted,
+                    format!(" ({})", crate::choice::Skip::Limited(reset).reason()),
+                );
+            }
+            lines.push(line);
             lines.extend(usage_lines(&row.usage, now, "     "));
             if token_status {
                 lines.extend(token_status_lines(switcher, row, now));
@@ -347,10 +355,18 @@ pub fn list_cmd(
     }
     if json {
         let now = now_unix();
+        let limited = crate::choice::limited(&switcher.store);
         let rows: Vec<serde_json::Value> = snapshot
             .rows
             .iter()
-            .map(|row| jsonout::account_row(row.slot, &row.record, &row.usage, row.is_active, now))
+            .map(|row| {
+                let mut value =
+                    jsonout::account_row(row.slot, &row.record, &row.usage, row.is_active, now);
+                if let Some(&reset) = limited.get(&row.slot) {
+                    value["limitedUntil"] = serde_json::json!(crate::model::format_iso(reset));
+                }
+                value
+            })
             .collect();
         print!(
             "{}",

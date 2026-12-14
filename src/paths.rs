@@ -31,6 +31,21 @@ fn with_suffix(path: &Path, suffix: &str) -> PathBuf {
     PathBuf::from(os)
 }
 
+fn is_profile(path: &Path, root: &Path, user_home: &Path) -> bool {
+    let resolved = path.canonicalize().ok();
+    [root, &user_home.join(".agents-vibe")]
+        .into_iter()
+        .any(|root| {
+            let sessions = root.join("sessions");
+            path.starts_with(&sessions)
+                || resolved.as_ref().is_some_and(|path| {
+                    sessions
+                        .canonicalize()
+                        .is_ok_and(|sessions| path.starts_with(sessions))
+                })
+        })
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Paths {
     /// `$AGENTS_VIBE_HOME`, default `~/.agents-vibe`.
@@ -39,6 +54,7 @@ pub struct Paths {
     pub codex_home: PathBuf,
     /// `$CLAUDE_CONFIG_DIR`, default `~/.claude`.
     pub claude_home: PathBuf,
+    pub codex_base_home: PathBuf,
     /// Source of shared customizations, independent of a pinned session.
     pub claude_default_home: PathBuf,
     /// Exact exported value; Keychain hashing must retain trailing slashes and Unicode.
@@ -110,8 +126,14 @@ impl Paths {
             }
             None => (user_home.join(".claude"), user_home.to_path_buf()),
         };
+        let codex_base_home = if is_profile(&codex_home, &backup_root, user_home) {
+            user_home.join(".codex")
+        } else {
+            codex_home.clone()
+        };
         Ok(Self {
             backup_root,
+            codex_base_home,
             codex_home,
             claude_home,
             claude_default_home: user_home.join(".claude"),
@@ -120,6 +142,16 @@ impl Paths {
             claude_config_base,
             keychain_enabled: false,
         })
+    }
+
+    pub(crate) fn use_default_claude_login(&mut self) {
+        let user_home = self.claude_default_home.parent().unwrap();
+        if is_profile(&self.claude_home, &self.backup_root, user_home) {
+            self.claude_home = self.claude_default_home.clone();
+            self.claude_config_base = user_home.to_path_buf();
+            self.claude_config_dir_raw = None;
+            self.claude_secure_storage_dir = None;
+        }
     }
 
     pub fn sequence_file(&self) -> PathBuf {

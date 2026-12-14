@@ -20,6 +20,7 @@ use crate::errors::Result;
 use crate::model::{AccountRef, CurrentAccount, Roster, format_iso, now_iso, now_unix};
 use crate::printer;
 use crate::provider::Provider;
+use crate::rotate;
 use crate::store::poll_policy::{
     ESCALATION_MARGIN_PCT, EXHAUSTED_INTERVAL_S, RESET_SLACK_S, URGENT_INTERVAL_S,
 };
@@ -538,11 +539,7 @@ impl<'a> Engine<'a> {
             .into_iter()
             .filter(|slot| roster.record(*slot).is_some_and(|r| r.provider == provider))
             .filter(|slot| *slot != current && !quarantined.contains(slot))
-            .filter(|slot| {
-                claude_guard
-                    .as_ref()
-                    .is_none_or(|guard| guard.allows_slot(store, *slot))
-            })
+            .filter(|slot| rotate::eligible(store, &roster, *slot, claude_guard.as_ref()))
             .collect();
 
         let collected = self.collect(&roster, current, &candidates, now)?;
@@ -650,6 +647,17 @@ impl<'a> Engine<'a> {
                 Trigger::Failover
             }
         };
+
+        if trigger == Trigger::AtLimit
+            && !self.dry_run
+            && !crate::choice::limited(self.facade.store()).contains_key(&current)
+        {
+            let reset = entries
+                .get(&current)
+                .and_then(UsageEntry::decision_value)
+                .and_then(|usage| limiting_reset_ts(usage, &self.models));
+            rotate::limit_until(self.facade.store(), current, reset, now as i64)?;
+        }
 
         if trigger.honors_cooldown()
             && let Some(remaining) = self.cooldown_remaining(&state, now)
@@ -889,9 +897,10 @@ impl<'a> Engine<'a> {
     }
 
     fn target_allowed(&self, roster: &Roster, slot: u32) -> bool {
-        self.provider != Provider::Claude
-            || collect::ClaudeRefreshGuard::read(self.facade.store(), roster, self.security)
-                .allows_slot(self.facade.store(), slot)
+        let store = self.facade.store();
+        let guard = (self.provider == Provider::Claude)
+            .then(|| collect::ClaudeRefreshGuard::read(store, roster, self.security));
+        rotate::eligible(store, roster, slot, guard.as_ref())
     }
 
     fn cooldown_remaining(&self, state: &AutoSwitchState, now: f64) -> Option<f64> {
@@ -918,16 +927,16 @@ impl<'a> Engine<'a> {
             return Ok(TickOutcome::NoAction);
         }
         if self.dry_run {
-            self.emit(Event::Switch {
+            self.emit(rotate::switch_event(
                 trigger,
-                from: Some(active_ref.clone()),
-                to: Some(AccountRef {
+                Some(active_ref.clone()),
+                Some(AccountRef {
                     number: Some(target),
                     email: target_email.to_string(),
                 }),
-                warnings: Vec::new(),
-                dry_run: true,
-            });
+                Vec::new(),
+                true,
+            ));
             return Ok(TickOutcome::Switched);
         }
         let paths = self.facade.store().paths.clone();
@@ -958,13 +967,13 @@ impl<'a> Engine<'a> {
             account_label(active_ref),
             trigger.as_str()
         );
-        self.emit(Event::Switch {
+        self.emit(rotate::switch_event(
             trigger,
-            from: result.from,
-            to: result.to,
-            warnings: result.warnings,
-            dry_run: false,
-        });
+            result.from,
+            result.to,
+            result.warnings,
+            false,
+        ));
         Ok(TickOutcome::Switched)
     }
 
@@ -1123,7 +1132,7 @@ fn rank_candidates(
     };
     let active_reset_ts = reset_of(current);
     let mut any_known = false;
-    let mut qualifying: Vec<((i64, f64), u32)> = Vec::new();
+    let mut qualifying: BTreeMap<i64, Vec<rotate::Standing>> = BTreeMap::new();
     for &slot in oauth_candidates {
         let Some(h) = entry_headroom(entries, slot, models) else {
             continue;
@@ -1153,22 +1162,17 @@ fn rank_candidates(
             }
         }
         let key = if consume_first {
-            (reset_ts.unwrap_or(i64::MAX), -h)
+            reset_ts.unwrap_or(i64::MAX)
         } else {
-            (0, -h)
+            0
         };
-        qualifying.push((key, slot));
+        qualifying.entry(key).or_default().push((slot, Some(h)));
     }
-    // Stable: sequence order breaks ties.
-    qualifying.sort_by(|a, b| {
-        a.0.0.cmp(&b.0.0).then(
-            a.0.1
-                .partial_cmp(&b.0.1)
-                .unwrap_or(std::cmp::Ordering::Equal),
-        )
-    });
     Ranked {
-        ordered: qualifying.into_iter().map(|(_, slot)| slot).collect(),
+        ordered: qualifying
+            .into_values()
+            .flat_map(|slots| rotate::ordered(slots, false))
+            .collect(),
         any_known,
         active_reset_ts,
     }
@@ -1316,7 +1320,7 @@ fn running_in_container() -> bool {
 }
 
 /// Write one event: compact JSON, or `HH:MM:SS  <human>` colored by kind.
-fn write_event(out: &mut dyn Write, event: &Event, provider: Provider, json: bool) {
+pub(crate) fn write_event(out: &mut dyn Write, event: &Event, provider: Provider, json: bool) {
     if json {
         let _ = writeln!(out, "{}", event.to_json(provider));
     } else {

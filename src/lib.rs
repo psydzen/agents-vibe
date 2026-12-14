@@ -9,6 +9,7 @@ pub mod errors;
 pub mod fsutil;
 pub mod model;
 pub mod paths;
+mod profile_sync;
 pub mod provider;
 pub mod usage_math;
 
@@ -26,6 +27,7 @@ pub mod collect;
 pub mod cswap_store;
 pub mod rotate;
 pub mod session;
+mod session_history;
 pub mod switcher;
 pub mod transfer;
 

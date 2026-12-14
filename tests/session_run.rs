@@ -958,3 +958,138 @@ fn map_unmap_and_run_target_resolution() {
         "mappings persisted through save()"
     );
 }
+
+#[test]
+fn a_run_from_a_pinned_codex_home_repairs_base_links_and_merges_config_keys() {
+    let world = World::new();
+    let base = world.dir.path().join(".codex");
+    fs::rename(&world.store.paths.codex_home, &base).unwrap();
+    fs::write(
+        base.join("config.toml"),
+        "model = 'gpt-5'\n[hooks.state]\napproved = true\n",
+    )
+    .unwrap();
+    fs::write(base.join("hooks.json"), "{}").unwrap();
+    fs::write(base.join("queue_1.sqlite"), "").unwrap();
+    let command = || {
+        let mut command = std::process::Command::new(env!("CARGO_BIN_EXE_agents-vibe"));
+        command
+            .env("HOME", world.dir.path())
+            .env("AGENTS_VIBE_HOME", &world.store.paths.backup_root)
+            .env("CODEX_HOME", world.profile(2))
+            .env(
+                "AGENTS_VIBE_TEST_RECORD",
+                world.dir.path().join("launch-record"),
+            )
+            .env(
+                "PATH",
+                format!("{}:/bin:/usr/bin", world.codex.parent().unwrap().display()),
+            );
+        command
+    };
+
+    let first = command().args(["run", "1"]).output().unwrap();
+    assert_eq!(first.status.code(), Some(7), "{:?}", first);
+    let profile = world.profile(1);
+    let config: toml::Value =
+        toml::from_str(&fs::read_to_string(profile.join("config.toml")).unwrap()).unwrap();
+    assert!(
+        config
+            .get("hooks")
+            .and_then(|hooks| hooks.get("state"))
+            .is_none()
+    );
+    fs::remove_file(profile.join("hooks.json")).unwrap();
+    fs::write(profile.join("hooks.json"), "local hook").unwrap();
+    fs::remove_file(profile.join("queue_1.sqlite")).unwrap();
+    std::os::unix::fs::symlink(
+        world.profile(2).join("queue_1.sqlite"),
+        profile.join("queue_1.sqlite"),
+    )
+    .unwrap();
+    fs::write(
+        profile.join("config.toml"),
+        "model = 'local'\n[projects.'/work']\ntrust_level = 'trusted'\n",
+    )
+    .unwrap();
+    fs::write(
+        base.join("config.toml"),
+        "model = 'base'\n[mcp_servers.new]\ncommand = 'example'\n",
+    )
+    .unwrap();
+
+    let diagnostic = command().arg("doctor").output().unwrap();
+    assert!(diagnostic.status.success(), "{:?}", diagnostic);
+    let report = String::from_utf8(diagnostic.stdout).unwrap();
+    for finding in [
+        "config.toml: base differs",
+        "hooks.json: profile copy",
+        "queue_1.sqlite: link points outside",
+    ] {
+        assert!(report.contains(finding), "{report}");
+    }
+
+    let second = command().args(["run", "1"]).output().unwrap();
+    assert_eq!(second.status.code(), Some(7), "{:?}", second);
+    assert!(String::from_utf8_lossy(&second.stdout).contains("Config conflict at model"));
+    for name in ["hooks.json", "queue_1.sqlite", "AGENTS.md"] {
+        assert!(is_symlink_to(&profile.join(name), &base.join(name)));
+    }
+    assert_eq!(
+        fs::read_to_string(profile.join("hooks.json.own")).unwrap(),
+        "local hook"
+    );
+    let config: toml::Value =
+        toml::from_str(&fs::read_to_string(profile.join("config.toml")).unwrap()).unwrap();
+    assert_eq!(config["model"].as_str(), Some("local"));
+    assert_eq!(
+        config["projects"]["/work"]["trust_level"].as_str(),
+        Some("trusted")
+    );
+    assert_eq!(
+        config["mcp_servers"]["new"]["command"].as_str(),
+        Some("example")
+    );
+}
+
+#[test]
+fn sharing_codex_history_imports_existing_rollouts_and_their_index() {
+    let world = World::new();
+    let profile = world.profile(2);
+    let base = &world.store.paths.codex_base_home;
+    let day = "sessions/2026/12/14";
+    fs::create_dir_all(profile.join(day)).unwrap();
+    fs::create_dir_all(base.join(day)).unwrap();
+    fs::write(base.join(day).join("other.jsonl"), "other\n").unwrap();
+    for part in 1..=4 {
+        fs::write(
+            profile.join(day).join(format!("rollout-{part}.jsonl")),
+            format!("part {part}\n"),
+        )
+        .unwrap();
+    }
+    fs::write(
+        profile.join("session_index.jsonl"),
+        "{\"thread_name\":\"fixture\"}\n",
+    )
+    .unwrap();
+    let opts = ShareOptions {
+        share_history: true,
+        ..ShareOptions::default()
+    };
+    session::prepare_profile(&world.store, &world.roster, 2, opts).unwrap();
+    session::prepare_profile(&world.store, &world.roster, 1, opts).unwrap();
+    for part in 1..=4 {
+        let file = format!("{day}/rollout-{part}.jsonl");
+        assert_eq!(
+            fs::read_to_string(world.profile(1).join(file)).unwrap(),
+            format!("part {part}\n")
+        );
+    }
+    assert!(base.join(day).join("other.jsonl").exists());
+    assert!(profile.join("sessions.own").exists());
+    assert!(is_symlink_to(
+        &profile.join("session_index.jsonl"),
+        &base.join("session_index.jsonl")
+    ));
+}

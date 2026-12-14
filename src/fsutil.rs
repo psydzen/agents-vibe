@@ -36,15 +36,6 @@ pub(crate) fn persist_private(path: &Path, contents: &[u8]) -> io::Result<()> {
     Ok(())
 }
 
-/// Initialize a private file in an existing directory, preserving any concurrent creation.
-pub(crate) fn init_private(path: &Path, contents: &[u8]) -> io::Result<()> {
-    match stage_private(path, contents)?.persist_noclobber(path) {
-        Ok(_) => Ok(()),
-        Err(err) if err.error.kind() == io::ErrorKind::AlreadyExists => Ok(()),
-        Err(err) => Err(err.error),
-    }
-}
-
 fn stage_private(path: &Path, contents: &[u8]) -> io::Result<tempfile::NamedTempFile> {
     let parent = path
         .parent()

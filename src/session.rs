@@ -19,14 +19,21 @@ use crate::errors::{AgentsVibeError, Result};
 use crate::fsutil;
 use crate::model::Roster;
 use crate::printer;
+use crate::profile_sync;
 use crate::provider::Provider;
+use crate::session_history;
 use crate::store::usage_store::UsageStore;
 use crate::store::{MappingStore, Store, credentials, ensure_private_dir, resolve_slot};
 
 /// Items linked from the source Codex home into a profile unless `--no-share`.
-pub const SHARED_ITEMS: &[&str] = &["AGENTS.md", "prompts", "skills"];
+pub const SHARED_ITEMS: &[&str] = &["AGENTS.md", "prompts", "skills", "hooks.json"];
 /// Items linked with `--share-history` (POSIX only).
-pub const HISTORY_ITEMS: &[&str] = &["sessions", "history.jsonl"];
+pub const HISTORY_ITEMS: &[&str] = &[
+    "sessions",
+    "history.jsonl",
+    "archived_sessions",
+    "session_index.jsonl",
+];
 pub const MANIFEST_NAME: &str = ".agents-vibe-shared.json";
 /// Environment variables that would override the selected account inside Codex.
 pub const SCRUBBED_ENV: &[&str] = &["OPENAI_API_KEY", "CODEX_API_KEY"];
@@ -110,14 +117,7 @@ impl HostEnv {
 /// that is itself a session profile (a shell pinned by `agents-vibe env`), in
 /// which case the default home is the source.
 pub fn source_home(store: &Store) -> PathBuf {
-    let home = &store.paths.codex_home;
-    if home.starts_with(store.paths.sessions_dir()) {
-        crate::paths::user_home()
-            .map(|h| h.join(".codex"))
-            .unwrap_or_else(|| home.clone())
-    } else {
-        home.clone()
-    }
+    store.paths.codex_base_home.clone()
 }
 
 fn home_variable(provider: Provider) -> &'static str {
@@ -165,6 +165,7 @@ pub fn mapped_account(
 /// Where `run` lands.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum RunTarget {
+    Isolated(u32),
     /// Plain `codex`, env untouched; `notice` explains why.
     Default {
         provider: Provider,
@@ -232,9 +233,11 @@ impl RunTarget {
     pub fn provider(&self, roster: &Roster) -> Result<Provider> {
         match self {
             Self::Default { provider, .. } => Ok(*provider),
-            Self::Slot(slot) => roster.record(*slot).map(|r| r.provider).ok_or_else(|| {
-                AgentsVibeError::AccountNotFound(format!("Account-{slot} does not exist"))
-            }),
+            Self::Slot(slot) | Self::Isolated(slot) => {
+                roster.record(*slot).map(|r| r.provider).ok_or_else(|| {
+                    AgentsVibeError::AccountNotFound(format!("Account-{slot} does not exist"))
+                })
+            }
         }
     }
 }
@@ -306,31 +309,21 @@ fn prepare_profile_inner(
     AuthJson::from_value(stored).write(&profile.join("auth.json"))?;
 
     let source = source_home(store);
-    let profile_config = profile.join("config.toml");
-    match fs::symlink_metadata(&profile_config) {
-        Ok(_) => {}
-        Err(err) if err.kind() == io::ErrorKind::NotFound => {
-            let config = source.join("config.toml");
-            match fs::read(&config) {
-                Ok(bytes) => fsutil::init_private(&profile_config, &bytes).map_err(|err| {
-                    fsutil::io_error(AgentsVibeError::Session, &profile_config, &err)
-                })?,
-                Err(err) if err.kind() == io::ErrorKind::NotFound => {}
-                Err(err) => return Err(fsutil::io_error(AgentsVibeError::Session, &config, &err)),
-            }
-        }
-        Err(err) => {
-            return Err(fsutil::io_error(
-                AgentsVibeError::Session,
-                &profile_config,
-                &err,
-            ));
-        }
+    let _sharing = profile_sync::lock(&profile)?;
+    if opts.share {
+        notices.extend(profile_sync::sync(&profile, &source, Provider::Codex)?);
     }
-    crate::paths::Paths::validate_codex_config(&profile_config)?;
+    crate::paths::Paths::validate_codex_config(&profile.join("config.toml"))?;
     notices.extend(sync_sharing(&profile, &source, opts)?);
+    if opts.share {
+        notices.extend(sync_queue(&source, &profile)?);
+    }
     Ok(Prepared {
-        reservation: None,
+        reservation: if launch {
+            Some(crate::claude::session::mark_launch(&profile)?)
+        } else {
+            None
+        },
         slot,
         email: record.email.clone(),
         profile,
@@ -361,7 +354,7 @@ pub fn fold_back(store: &Store, slot: u32, profile: &Path) -> Result<bool> {
     Ok(true)
 }
 
-fn manifest_items(profile: &Path) -> Vec<String> {
+pub(crate) fn manifest_items(profile: &Path) -> Vec<String> {
     fsutil::read_json(&profile.join(MANIFEST_NAME))
         .ok()
         .flatten()
@@ -380,14 +373,23 @@ pub(crate) fn sync_claude_sharing(
     profile: &Path,
     opts: ShareOptions,
 ) -> Result<Vec<String>> {
-    sync_sharing_items(
+    let _sharing = profile_sync::lock(profile)?;
+    let source = &store.paths.claude_default_home;
+    let mut notices = Vec::new();
+    if opts.share {
+        notices.extend(profile_sync::sync(profile, source, Provider::Claude)?);
+    } else {
+        profile_sync::detach_claude_settings(profile)?;
+    }
+    notices.extend(sync_sharing_items(
         profile,
-        &store.paths.claude_default_home,
+        source,
         opts,
         crate::claude::session::SHARED_ITEMS,
         crate::claude::session::HISTORY_ITEMS,
         true,
-    )
+    )?);
+    Ok(notices)
 }
 
 fn sync_sharing_items(
@@ -405,6 +407,11 @@ fn sync_sharing_items(
     if opts.share_history && !cfg!(windows) {
         active.extend(history_items);
     }
+    let _history = if opts.share_history && !cfg!(windows) && !merge_history {
+        Some(session_history::lock(source)?)
+    } else {
+        None
+    };
     let previous: Vec<_> = manifest_items(profile)
         .into_iter()
         .filter(|item| {
@@ -430,19 +437,38 @@ fn sync_sharing_items(
     for item in active {
         let src = source.join(item);
         let dest = profile.join(item);
-        if merge_history && history_items.contains(&item) && !cfg!(windows) {
-            if dest.exists() && !dest.is_symlink() && !crate::claude::session::is_quiescent(profile)
-            {
+        if history_items.contains(&item) && !cfg!(windows) {
+            let local_history = dest.exists() && !dest.is_symlink();
+            if local_history && !crate::claude::session::is_quiescent(profile) {
                 notices.push(printer::dimmed(&format!(
                     "Not sharing {item} yet: another session is using this profile."
                 )));
                 continue;
             }
-            if let Err(err) = crate::claude::session::prepare_history_share(&src, &dest) {
-                notices.push(printer::yellowed(&format!(
-                    "Not sharing {item}: could not merge existing history ({err})."
-                )));
+            if merge_history {
+                if let Err(err) = crate::claude::session::prepare_history_share(&src, &dest) {
+                    notices.push(printer::yellowed(&format!(
+                        "Not sharing {item}: could not merge existing history ({err})."
+                    )));
+                    continue;
+                }
+            } else if local_history {
+                let import = if item.ends_with(".jsonl") {
+                    session_history::merge_index
+                } else {
+                    session_history::import
+                };
+                import(&src, &dest).map_err(|err| session_err(&dest, &err))?;
+                let backup =
+                    backup_and_link(&src, &dest).map_err(|err| session_err(&dest, &err))?;
+                notices.push(format!(
+                    "Merged {item} into the base; kept the original at {}.",
+                    backup.display()
+                ));
+                shared.push(item.to_string());
                 continue;
+            } else if !src.exists() && item == "sessions" {
+                fs::create_dir_all(&src).map_err(|err| session_err(&src, &err))?;
             }
         }
         if !src.exists() {
@@ -454,8 +480,7 @@ fn sync_sharing_items(
         match fs::symlink_metadata(&dest) {
             Ok(meta) if meta.is_symlink() => {
                 if fs::read_link(&dest).ok().as_deref() != Some(src.as_path()) {
-                    fs::remove_file(&dest).map_err(|err| session_err(&dest, &err))?;
-                    link_item(&src, &dest).map_err(|err| session_err(&dest, &err))?;
+                    replace_link(&src, &dest).map_err(|err| session_err(&dest, &err))?;
                 }
                 shared.push(item.to_string());
             }
@@ -463,6 +488,15 @@ fn sync_sharing_items(
                 // A copy we made earlier: refresh it.
                 remove_shared(&dest).map_err(|err| session_err(&dest, &err))?;
                 link_item(&src, &dest).map_err(|err| session_err(&dest, &err))?;
+                shared.push(item.to_string());
+            }
+            Ok(meta) if meta.is_file() && previous.iter().any(|p| p == item) => {
+                let backup =
+                    backup_and_link(&src, &dest).map_err(|err| session_err(&dest, &err))?;
+                notices.push(format!(
+                    "Restored shared {item}; saved the profile file at {}.",
+                    backup.display()
+                ));
                 shared.push(item.to_string());
             }
             Ok(_) => notices.push(printer::yellowed(&format!(
@@ -487,6 +521,104 @@ fn sync_sharing_items(
         let mode = if cfg!(windows) { "copy" } else { "symlink" };
         fsutil::write_json_private(&manifest, &json!({"items": shared, "mode": mode}))
             .map_err(|err| session_err(&manifest, &err))?;
+    }
+    Ok(notices)
+}
+
+fn backup_and_link(source: &Path, dest: &Path) -> io::Result<PathBuf> {
+    backup_shared(source, dest, &[""])
+}
+
+fn backup_shared(source: &Path, dest: &Path, suffixes: &[&str]) -> io::Result<PathBuf> {
+    let name = dest.file_name().unwrap().to_string_lossy();
+    let mut backup_name = format!("{name}.own");
+    for n in 1.. {
+        if suffixes.iter().all(|suffix| {
+            let path = dest.with_file_name(format!("{backup_name}{suffix}"));
+            !path.exists() && !path.is_symlink()
+        }) {
+            break;
+        }
+        backup_name = format!("{name}.own.{n}");
+    }
+
+    let mut moved = Vec::new();
+    let result = (|| {
+        for suffix in suffixes {
+            let path = dest.with_file_name(format!("{name}{suffix}"));
+            let backup = dest.with_file_name(format!("{backup_name}{suffix}"));
+            match fs::rename(&path, &backup) {
+                Ok(()) => moved.push((path, backup)),
+                Err(err) if err.kind() == io::ErrorKind::NotFound && !suffix.is_empty() => {}
+                Err(err) => return Err(err),
+            }
+        }
+        link_item(source, dest)
+    })();
+    if let Err(err) = result {
+        for (path, backup) in moved.into_iter().rev() {
+            fs::rename(backup, path)?;
+        }
+        return Err(err);
+    }
+    Ok(dest.with_file_name(backup_name))
+}
+
+fn replace_link(source: &Path, dest: &Path) -> io::Result<()> {
+    let staging = tempfile::tempdir_in(dest.parent().unwrap())?;
+    let link = staging.path().join("link");
+    link_item(source, &link)?;
+    fs::rename(link, dest)
+}
+
+pub(crate) fn queue_names(dir: &Path) -> impl Iterator<Item = PathBuf> {
+    fs::read_dir(dir)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter_map(|entry| {
+            let name = entry.file_name();
+            let text = name.to_str()?;
+            (text.starts_with("queue_") && text.ends_with(".sqlite")).then(|| PathBuf::from(name))
+        })
+}
+
+fn sync_queue(source: &Path, profile: &Path) -> Result<Vec<String>> {
+    let mut notices = Vec::new();
+    if !cfg!(unix) || profile == source {
+        return Ok(notices);
+    }
+    for name in queue_names(source) {
+        let src = source.join(&name);
+        let dest = profile.join(&name);
+        let result = match fs::symlink_metadata(&dest) {
+            Ok(meta) if meta.is_symlink() => {
+                if fs::read_link(&dest).ok().as_deref() == Some(&src) {
+                    continue;
+                }
+                replace_link(&src, &dest)
+            }
+            Ok(meta) if meta.is_file() => {
+                if !crate::claude::session::is_quiescent(profile) {
+                    notices.push(format!(
+                        "The profile is using {}; will retry sharing on its next launch.",
+                        name.display()
+                    ));
+                    continue;
+                }
+                backup_shared(&src, &dest, &["", "-wal", "-shm"]).map(|backup| {
+                    notices.push(format!(
+                        "Restored shared {}; saved the profile database at {}.",
+                        name.display(),
+                        backup.display()
+                    ));
+                })
+            }
+            Ok(_) => continue,
+            Err(err) if err.kind() == io::ErrorKind::NotFound => link_item(&src, &dest),
+            Err(err) => Err(err),
+        };
+        result.map_err(|err| fsutil::io_error(AgentsVibeError::Session, &dest, &err))?;
     }
     Ok(notices)
 }
@@ -575,6 +707,7 @@ pub fn plan_launch(
     opts: ShareOptions,
     require_session: bool,
 ) -> Result<Launch> {
+    let force_profile = matches!(target, RunTarget::Isolated(_));
     let provider = target.provider(roster)?;
     let executable = host.executable(provider)?;
     if provider == Provider::Codex {
@@ -599,7 +732,7 @@ pub fn plan_launch(
                 reservation: None,
             });
         }
-        RunTarget::Slot(slot) => slot,
+        RunTarget::Slot(slot) | RunTarget::Isolated(slot) => slot,
     };
     let record = roster.record(slot).expect("target was checked");
     if provider == Provider::Claude && record.is_api_key() {
@@ -610,7 +743,10 @@ pub fn plan_launch(
     let mut notices = Vec::new();
     let variable = home_variable(provider);
     match host.preset(provider) {
-        None if collect::live_login_for(store, roster, provider).slot() == Some(slot) => {
+        None if !force_profile
+            && !(provider == Provider::Codex && opts.share_history)
+            && collect::live_login_for(store, roster, provider).slot() == Some(slot) =>
+        {
             if require_session {
                 return Err(AgentsVibeError::session(
                     "This account is the active default login; --require-session refuses the plain launch. Select a different account for an isolated session.",
@@ -640,6 +776,13 @@ pub fn plan_launch(
     }
     let prepared = prepare_profile_inner(store, roster, slot, opts, true)?;
     notices.extend(prepared.notices);
+    if provider == Provider::Claude && opts.share {
+        notices.extend(profile_sync::install_plugins(
+            &store.paths.claude_default_home,
+            &prepared.profile,
+            executable,
+        )?);
+    }
     let overrides = host.overrides(provider);
     if !overrides.is_empty() {
         notices.push(printer::yellowed(&format!(
@@ -812,7 +955,7 @@ pub fn plan_env(
         });
     }
     let slot = match resolve_run_target(store, roster, account, cwd)? {
-        RunTarget::Slot(slot) => slot,
+        RunTarget::Slot(slot) | RunTarget::Isolated(slot) => slot,
         RunTarget::Default { .. } => {
             return Err(AgentsVibeError::session(format!(
                 "Nothing to prepare an environment for (no account given and no mapping for {}, or the mapped account no longer exists). Pass an account (agents-vibe env <NUM|EMAIL|ALIAS>), map this directory (agents-vibe map <NUM|EMAIL|ALIAS>), or clear a pinned profile with agents-vibe env --unset.",
@@ -1040,9 +1183,6 @@ mod tests {
         )
         .unwrap();
         let pinned_store = Store::open(pinned);
-        assert_eq!(
-            source_home(&pinned_store),
-            crate::paths::user_home().unwrap().join(".codex")
-        );
+        assert_eq!(source_home(&pinned_store), dir.path().join(".codex"));
     }
 }
