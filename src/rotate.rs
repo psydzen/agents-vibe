@@ -142,7 +142,10 @@ fn provider_standings(store: &Store, provider: Provider, rotating: bool) -> Resu
         .iter()
         .filter(|row| {
             row.record.provider == provider
-                && eligible(store, &roster, row.slot, guard.as_ref())
+                && choice::unavailable(store, &roster, row.slot).is_none()
+                && guard
+                    .as_ref()
+                    .is_none_or(|guard| guard.allows_launch(store, row.slot))
                 && (!rotating
                     || !state
                         .quarantine

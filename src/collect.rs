@@ -557,6 +557,26 @@ impl ClaudeRefreshGuard {
             .and_then(|value| SlotFile::from_value(&value).ok())
             .is_none_or(|file| self.allows_credential(&file.credential))
     }
+
+    /// Whether a new isolated session may start on `slot`. Sessions already
+    /// running in its own profile do not block it: `session::prepare` joins
+    /// them when the profile still holds the slot's credentials.
+    pub(crate) fn allows_launch(&self, store: &Store, slot: u32) -> bool {
+        if !self.session_slots.contains(&slot) {
+            return self.allows_slot(store, slot);
+        }
+        self.readable
+            && self.active != Some(slot)
+            && self.fingerprint.as_ref().is_none_or(|live| {
+                credentials::read(store, slot)
+                    .ok()
+                    .flatten()
+                    .and_then(|value| SlotFile::from_value(&value).ok())
+                    .and_then(|file| file.credential.fingerprint())
+                    .as_ref()
+                    != Some(live)
+            })
+    }
 }
 
 /// Run one pass (see the module docs).
