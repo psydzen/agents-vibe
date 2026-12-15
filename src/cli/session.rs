@@ -41,7 +41,7 @@ struct RunArgs {
     /// Don't share settings and instructions from the provider home into the session profile (and remove previously shared items)
     #[arg(long)]
     no_share: bool,
-    /// Share conversation history from the provider home into the session profile, so every account sees one unified history. --no-share-history restores per-account history (the default). Not supported on Windows.
+    /// Share conversation history from the provider home into the session profile, so every account sees one unified history. Once shared, history stays shared; resuming a conversation (--resume, --continue, codex resume) shares it too. --no-share-history restores per-account history. Not supported on Windows.
     #[arg(long, overrides_with = "no_share_history")]
     share_history: bool,
     #[arg(long, overrides_with = "share_history", hide = true)]
@@ -176,6 +176,7 @@ pub fn run_cmd(argv: Vec<String>) -> i32 {
     let opts = ShareOptions {
         share: !args.no_share,
         share_history: args.share_history,
+        unshare_history: args.no_share_history,
     };
     let planned = (|| -> Result<(Store, session::Launch)> {
         let (store, roster) = open_store(false)?;
@@ -251,6 +252,7 @@ pub fn env_cmd(argv: Vec<String>) -> i32 {
     let opts = ShareOptions {
         share: !args.no_share,
         share_history: args.share_history,
+        unshare_history: false,
     };
     let plan = (|| -> Result<EnvPlan> {
         let (store, roster) = if args.unset {

@@ -270,6 +270,7 @@ fn no_share_prunes_links_and_the_manifest() {
         ShareOptions {
             share: false,
             share_history: false,
+            unshare_history: false,
         },
     )
     .unwrap();
@@ -297,6 +298,7 @@ fn share_history_links_sessions_and_history() {
     let opts = ShareOptions {
         share: true,
         share_history: true,
+        unshare_history: false,
     };
     session::prepare_profile(&world.store, &world.roster, 1, opts).unwrap();
     let profile = world.profile(1);
@@ -318,8 +320,62 @@ fn share_history_links_sessions_and_history() {
             "history.jsonl"
         ])
     );
-    // Back to per-account history: only the history links go.
+    // A later launch without --share-history keeps the history shared.
     session::prepare_profile(&world.store, &world.roster, 1, ShareOptions::default()).unwrap();
+    assert!(is_symlink_to(
+        &profile.join("sessions"),
+        &source.join("sessions")
+    ));
+    assert!(is_symlink_to(
+        &profile.join("history.jsonl"),
+        &source.join("history.jsonl")
+    ));
+    assert_eq!(
+        manifest(&profile).unwrap()["items"],
+        json!([
+            "AGENTS.md",
+            "prompts",
+            "skills",
+            "sessions",
+            "history.jsonl"
+        ])
+    );
+    // Even with sharing off, history stays linked.
+    session::prepare_profile(
+        &world.store,
+        &world.roster,
+        1,
+        ShareOptions {
+            share: false,
+            share_history: false,
+            unshare_history: false,
+        },
+    )
+    .unwrap();
+    assert!(is_symlink_to(
+        &profile.join("sessions"),
+        &source.join("sessions")
+    ));
+    assert_eq!(
+        manifest(&profile).unwrap()["items"],
+        json!(["sessions", "history.jsonl"])
+    );
+    session::prepare_profile(&world.store, &world.roster, 1, ShareOptions::default()).unwrap();
+    assert!(is_symlink_to(
+        &profile.join("prompts"),
+        &source.join("prompts")
+    ));
+    // --no-share-history restores per-account history: only the history links go.
+    session::prepare_profile(
+        &world.store,
+        &world.roster,
+        1,
+        ShareOptions {
+            unshare_history: true,
+            ..ShareOptions::default()
+        },
+    )
+    .unwrap();
     assert!(fs::symlink_metadata(profile.join("sessions")).is_err());
     assert!(fs::symlink_metadata(profile.join("history.jsonl")).is_err());
     assert!(is_symlink_to(
@@ -1075,6 +1131,7 @@ fn sharing_codex_history_imports_existing_rollouts_and_their_index() {
     .unwrap();
     let opts = ShareOptions {
         share_history: true,
+        unshare_history: false,
         ..ShareOptions::default()
     };
     session::prepare_profile(&world.store, &world.roster, 2, opts).unwrap();

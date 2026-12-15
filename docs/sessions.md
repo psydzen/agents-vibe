@@ -46,6 +46,13 @@ For Claude Code, existing transcripts and prompt history are merged before
 linking `projects/` and `history.jsonl`. History sharing works independently
 of `--no-share`.
 
+Once linked, history stays shared: later launches without `--share-history`
+keep the links. Resuming a conversation (`--resume`, `--continue` for Claude
+Code, `resume` for Codex) shares history on its own, so another account finds
+the conversation. `--no-share-history` restores per-account history. A profile
+with its own history is merged only when no session runs in it; agents-vibe
+ignores PID records whose PID now belongs to a process that started later.
+
 `agents-vibe run --rotate codex` and `agents-vibe run --rotate claude` share
 history automatically. When the provider records a usage limit, Agents Vibe
 holds that account out of rotation until reset and resumes the same conversation

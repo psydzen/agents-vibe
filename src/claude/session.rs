@@ -75,12 +75,55 @@ pub fn is_quiescent(profile: &Path) -> bool {
                 .and_then(|value| value.get("pid").and_then(|v| v.as_u64()))
                 .and_then(|pid| u32::try_from(pid).ok())
                 .filter(|pid| *pid > 1);
-            if pid.is_none_or(process_alive) {
+            if pid.is_none_or(|pid| process_alive(pid) && !started_after(pid, &entry.path())) {
                 return false;
             }
         }
     }
     true
+}
+
+/// A PID record is written after its process starts. A process that started
+/// later reuses the PID of a dead one, so the record is stale.
+fn started_after(pid: u32, record: &Path) -> bool {
+    let Ok(written) = fs::metadata(record).and_then(|meta| meta.modified()) else {
+        return false;
+    };
+    process_start(pid).is_some_and(|start| start > written + std::time::Duration::from_secs(1))
+}
+
+#[cfg(target_vendor = "apple")]
+fn process_start(pid: u32) -> Option<std::time::SystemTime> {
+    let pid = i32::try_from(pid).ok()?;
+    let mut info = std::mem::MaybeUninit::<libc::proc_bsdinfo>::zeroed();
+    let size = i32::try_from(std::mem::size_of::<libc::proc_bsdinfo>()).ok()?;
+    // SAFETY: proc_pidinfo writes at most `size` bytes into `info`.
+    let written = unsafe {
+        libc::proc_pidinfo(
+            pid,
+            libc::PROC_PIDTBSDINFO,
+            0,
+            info.as_mut_ptr().cast(),
+            size,
+        )
+    };
+    if written != size {
+        return None;
+    }
+    // SAFETY: the call above filled the whole struct.
+    let info = unsafe { info.assume_init() };
+    Some(
+        std::time::UNIX_EPOCH
+            + std::time::Duration::new(info.pbi_start_tvsec, 0)
+            + std::time::Duration::from_micros(info.pbi_start_tvusec),
+    )
+}
+
+/// Unknown start time keeps the record live: merging history under a running
+/// session would be worse than refusing to link it.
+#[cfg(not(target_vendor = "apple"))]
+fn process_start(_pid: u32) -> Option<std::time::SystemTime> {
+    None
 }
 
 #[cfg(unix)]

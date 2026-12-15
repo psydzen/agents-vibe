@@ -126,6 +126,7 @@ fn shares_default_customizations_and_prunes_only_manifest_items() {
         ShareOptions {
             share: false,
             share_history: false,
+            unshare_history: false,
         },
     )
     .unwrap();
@@ -159,6 +160,7 @@ fn history_share_merges_existing_history_before_linking() {
         ShareOptions {
             share: false,
             share_history: true,
+            unshare_history: false,
         },
     )
     .unwrap();

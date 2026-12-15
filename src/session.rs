@@ -46,6 +46,9 @@ pub const SHARE_HISTORY_WINDOWS: &str = "--share-history is not supported on Win
 pub struct ShareOptions {
     pub share: bool,
     pub share_history: bool,
+    /// Explicit `--no-share-history`: remove history links. Without it a
+    /// launch keeps the history links an earlier launch made.
+    pub unshare_history: bool,
 }
 
 impl Default for ShareOptions {
@@ -53,7 +56,21 @@ impl Default for ShareOptions {
         Self {
             share: true,
             share_history: false,
+            unshare_history: false,
         }
+    }
+}
+
+/// Whether `tail` continues an earlier conversation, which only the shared
+/// history can supply to another account's profile.
+fn resumes_conversation(provider: Provider, tail: &[String]) -> bool {
+    let flags = tail.iter().take_while(|arg| arg.as_str() != "--");
+    match provider {
+        Provider::Claude => flags.into_iter().any(|arg| {
+            matches!(arg.as_str(), "--resume" | "-r" | "--continue" | "-c")
+                || arg.starts_with("--resume=")
+        }),
+        Provider::Codex => flags.into_iter().any(|arg| arg == "resume"),
     }
 }
 
@@ -429,6 +446,11 @@ fn sync_sharing_items(
         if history_items.contains(&item.as_str()) && dest.exists() && !dest.is_symlink() {
             continue;
         }
+        // Shared history stays shared: unlinking it splits the account's
+        // transcripts from the base, and rotation cannot relink a busy profile.
+        if history_items.contains(&item.as_str()) && !cfg!(windows) && !opts.unshare_history {
+            continue;
+        }
         remove_shared(&dest).map_err(|err| session_err(&dest, &err))?;
     }
 
@@ -508,6 +530,16 @@ fn sync_sharing_items(
             }
             Err(err) => return Err(session_err(&dest, &err)),
         }
+    }
+
+    if !cfg!(windows) && !opts.share_history && !opts.unshare_history {
+        shared.extend(
+            previous
+                .iter()
+                .filter(|item| history_items.contains(&item.as_str()))
+                .filter(|item| profile.join(item.as_str()).is_symlink())
+                .cloned(),
+        );
     }
 
     let manifest = profile.join(MANIFEST_NAME);
@@ -774,6 +806,18 @@ pub fn plan_launch(
         ))),
         None => {}
     }
+    let opts = if !opts.share_history
+        && !opts.unshare_history
+        && !cfg!(windows)
+        && resumes_conversation(provider, &tail)
+    {
+        ShareOptions {
+            share_history: true,
+            ..opts
+        }
+    } else {
+        opts
+    };
     let prepared = prepare_profile_inner(store, roster, slot, opts, true)?;
     notices.extend(prepared.notices);
     if provider == Provider::Claude && opts.share {

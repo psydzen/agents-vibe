@@ -665,6 +665,7 @@ pub(crate) fn supervise_with(
     let opts = ShareOptions {
         share,
         share_history: true,
+        unshare_history: false,
     };
     if provider == Provider::Codex {
         let dir = store.paths.codex_base_home.join("sessions");
@@ -698,6 +699,15 @@ pub(crate) fn supervise_with(
             .session
             .as_ref()
             .map_or(&store.paths.codex_home, |(_, profile)| profile);
+        for line in &launch.notices {
+            if json {
+                emit(Event::ConfigWarning {
+                    message: line.clone(),
+                });
+            } else {
+                eprintln!("{line}");
+            }
+        }
         if let Some((_, profile)) = &launch.session {
             let history = match provider {
                 Provider::Codex => store.paths.codex_base_home.join("sessions"),
@@ -711,15 +721,6 @@ pub(crate) fn supervise_with(
                 return Err(AgentsVibeError::session(format!(
                     "{provider} rotation requires shared session history."
                 )));
-            }
-        }
-        for line in &launch.notices {
-            if json {
-                emit(Event::ConfigWarning {
-                    message: line.clone(),
-                });
-            } else {
-                eprintln!("{line}");
             }
         }
         let mut journal = Journal::new(
