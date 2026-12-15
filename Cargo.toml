@@ -49,6 +49,7 @@ rpassword = "7"
 libc = "0.2"
 filetime = "0.2"
 unicode-normalization = "0.1"
+rusqlite = { version = "0.44.0", features = ["bundled"] }
 
 [dev-dependencies]
 quircs = "0.10"

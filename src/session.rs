@@ -33,6 +33,10 @@ pub const HISTORY_ITEMS: &[&str] = &[
     "history.jsonl",
     "archived_sessions",
     "session_index.jsonl",
+    // Codex lists threads (`codex resume`, `--last`) from this database, not
+    // from `sessions/`; the version suffix follows Codex's schema.
+    "state_5.sqlite",
+    "thread_history_1.sqlite",
 ];
 pub const MANIFEST_NAME: &str = ".agents-vibe-shared.json";
 /// Environment variables that would override the selected account inside Codex.
@@ -417,24 +421,32 @@ fn sync_sharing_items(
     history_items: &[&str],
     merge_history: bool,
 ) -> Result<Vec<String>> {
-    let mut active: Vec<&str> = Vec::new();
-    if opts.share {
-        active.extend(shared_items);
-    }
-    if opts.share_history && !cfg!(windows) {
-        active.extend(history_items);
-    }
-    let _history = if opts.share_history && !cfg!(windows) && !merge_history {
-        Some(session_history::lock(source)?)
-    } else {
-        None
-    };
     let previous: Vec<_> = manifest_items(profile)
         .into_iter()
         .filter(|item| {
             shared_items.contains(&item.as_str()) || history_items.contains(&item.as_str())
         })
         .collect();
+    // History once shared stays shared: unlinking it splits the account's
+    // transcripts from the base, and rotation cannot relink a busy profile.
+    // Staying shared also links history items added in later versions.
+    let keeps_history = !opts.unshare_history
+        && history_items.iter().any(|item| {
+            fs::read_link(profile.join(item)).ok().as_deref() == Some(source.join(item).as_path())
+        });
+    let share_history = (opts.share_history || keeps_history) && !cfg!(windows);
+    let mut active: Vec<&str> = Vec::new();
+    if opts.share {
+        active.extend(shared_items);
+    }
+    if share_history {
+        active.extend(history_items);
+    }
+    let _history = if share_history && !merge_history {
+        Some(session_history::lock(source)?)
+    } else {
+        None
+    };
     let session_err =
         |path: &Path, err: &io::Error| fsutil::io_error(AgentsVibeError::Session, path, err);
 
@@ -444,11 +456,6 @@ fn sync_sharing_items(
     {
         let dest = profile.join(item);
         if history_items.contains(&item.as_str()) && dest.exists() && !dest.is_symlink() {
-            continue;
-        }
-        // Shared history stays shared: unlinking it splits the account's
-        // transcripts from the base, and rotation cannot relink a busy profile.
-        if history_items.contains(&item.as_str()) && !cfg!(windows) && !opts.unshare_history {
             continue;
         }
         remove_shared(&dest).map_err(|err| session_err(&dest, &err))?;
@@ -475,14 +482,30 @@ fn sync_sharing_items(
                     continue;
                 }
             } else if local_history {
-                let import = if item.ends_with(".jsonl") {
-                    session_history::merge_index
+                let database = item.ends_with(".sqlite");
+                if database {
+                    // A schema mismatch keeps the profile's own database.
+                    if let Err(err) = session_history::merge_sqlite(&src, &dest) {
+                        notices.push(printer::yellowed(&format!(
+                            "Not sharing {item}: could not merge the profile database ({err})."
+                        )));
+                        continue;
+                    }
                 } else {
-                    session_history::import
+                    let import = if item.ends_with(".jsonl") {
+                        session_history::merge_index
+                    } else {
+                        session_history::import
+                    };
+                    import(&src, &dest).map_err(|err| session_err(&dest, &err))?;
+                }
+                let suffixes: &[&str] = if database {
+                    &["", "-wal", "-shm"]
+                } else {
+                    &[""]
                 };
-                import(&src, &dest).map_err(|err| session_err(&dest, &err))?;
                 let backup =
-                    backup_and_link(&src, &dest).map_err(|err| session_err(&dest, &err))?;
+                    backup_shared(&src, &dest, suffixes).map_err(|err| session_err(&dest, &err))?;
                 notices.push(format!(
                     "Merged {item} into the base; kept the original at {}.",
                     backup.display()
@@ -530,16 +553,6 @@ fn sync_sharing_items(
             }
             Err(err) => return Err(session_err(&dest, &err)),
         }
-    }
-
-    if !cfg!(windows) && !opts.share_history && !opts.unshare_history {
-        shared.extend(
-            previous
-                .iter()
-                .filter(|item| history_items.contains(&item.as_str()))
-                .filter(|item| profile.join(item.as_str()).is_symlink())
-                .cloned(),
-        );
     }
 
     let manifest = profile.join(MANIFEST_NAME);

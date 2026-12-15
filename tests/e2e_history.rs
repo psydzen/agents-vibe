@@ -435,3 +435,107 @@ fn a_profile_only_codex_session_becomes_visible_in_the_base() {
         text(&output)
     );
 }
+
+/// A Codex state database with the tables the merge cares about.
+fn state_db(path: &Path, version: i64, backfill: &str, threads: &[&str]) {
+    let conn = rusqlite::Connection::open(path).unwrap();
+    conn.execute_batch(
+        "PRAGMA journal_mode = WAL;
+         CREATE TABLE IF NOT EXISTS _sqlx_migrations (version BIGINT PRIMARY KEY);
+         CREATE TABLE IF NOT EXISTS backfill_state (id INTEGER PRIMARY KEY, status TEXT NOT NULL);
+         CREATE TABLE IF NOT EXISTS threads (id TEXT PRIMARY KEY, title TEXT NOT NULL);",
+    )
+    .unwrap();
+    conn.execute("INSERT INTO _sqlx_migrations VALUES (?1)", [version])
+        .unwrap();
+    conn.execute("INSERT INTO backfill_state VALUES (1, ?1)", [backfill])
+        .unwrap();
+    for id in threads {
+        conn.execute(
+            "INSERT INTO threads VALUES (?1, ?2)",
+            [*id, format!("title {id}").as_str()],
+        )
+        .unwrap();
+    }
+}
+
+fn thread_ids(path: &Path) -> Vec<String> {
+    let conn = rusqlite::Connection::open(path).unwrap();
+    let mut statement = conn.prepare("SELECT id FROM threads ORDER BY id").unwrap();
+    statement
+        .query_map([], |row| row.get(0))
+        .unwrap()
+        .collect::<rusqlite::Result<_>>()
+        .unwrap()
+}
+
+fn backfill(path: &Path) -> String {
+    rusqlite::Connection::open(path)
+        .unwrap()
+        .query_row("SELECT status FROM backfill_state", [], |row| row.get(0))
+        .unwrap()
+}
+
+/// S7: Codex lists threads from `state_5.sqlite`, so a profile that already
+/// shares history merges its own database into the base and links it, and
+/// another account then lists that profile's threads.
+#[test]
+fn codex_thread_list_is_shared_between_accounts() {
+    let w = world();
+    let base = w.store.paths.codex_home.join("state_5.sqlite");
+    state_db(&base, 64, "complete", &["U-base"]);
+    // History shared by an earlier version, which left the profile its own database.
+    w.ok(&["run", "3", "--share-history", "--", "record"]);
+    let profile = w.profile(3);
+    let own = profile.join("state_5.sqlite");
+    fs::remove_file(&own).unwrap();
+    state_db(&own, 64, "pending", &["T-profile"]);
+
+    let output = w.ok(&["run", "3", "--", "record"]);
+
+    assert!(links_to(&own, &base), "{}", text(&output));
+    assert_eq!(thread_ids(&base), ["T-profile", "U-base"]);
+    assert_eq!(
+        backfill(&base),
+        "complete",
+        "the base keeps its own bookkeeping"
+    );
+    assert_eq!(
+        thread_ids(&profile.join("state_5.sqlite.own")),
+        ["T-profile"]
+    );
+    assert!(
+        text(&output).contains("Merged state_5.sqlite into the base; kept the original at"),
+        "{}",
+        text(&output)
+    );
+    w.ok(&["run", "4", "--share-history", "--", "record"]);
+    assert!(links_to(&w.profile(4).join("state_5.sqlite"), &base));
+}
+
+/// S7: a database at another schema version is left alone.
+#[test]
+fn a_codex_database_at_another_schema_version_stays_in_the_profile() {
+    let w = world();
+    let base = w.store.paths.codex_home.join("state_5.sqlite");
+    state_db(&base, 64, "complete", &["U-base"]);
+    let profile = w.profile(3);
+    fs::create_dir_all(&profile).unwrap();
+    let own = profile.join("state_5.sqlite");
+    state_db(&own, 63, "complete", &["T-profile"]);
+
+    let output = w.ok(&["run", "3", "--share-history", "--", "record"]);
+
+    assert!(!own.is_symlink());
+    assert_eq!(thread_ids(&own), ["T-profile"]);
+    assert_eq!(thread_ids(&base), ["U-base"]);
+    assert!(
+        text(&output).contains("Not sharing state_5.sqlite: could not merge the profile database (schema versions differ"),
+        "{}",
+        text(&output)
+    );
+    assert!(links_to(
+        &profile.join("sessions"),
+        &w.store.paths.codex_home.join("sessions")
+    ));
+}

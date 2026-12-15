@@ -53,6 +53,12 @@ the conversation. `--no-share-history` restores per-account history. A profile
 with its own history is merged only when no session runs in it; agents-vibe
 ignores PID records whose PID now belongs to a process that started later.
 
+Codex lists threads for `codex resume` and `--last` from `state_5.sqlite`, not
+from `sessions/`, so shared Codex history also links `state_5.sqlite` and
+`thread_history_1.sqlite`. Before linking, agents-vibe adds the profile's rows
+to the base databases and keeps the profile copy, with its WAL files, as
+`.own`. A profile database at another schema version stays in the profile.
+
 `agents-vibe run --rotate codex` and `agents-vibe run --rotate claude` share
 history automatically. When the provider records a usage limit, Agents Vibe
 holds that account out of rotation until reset and resumes the same conversation
